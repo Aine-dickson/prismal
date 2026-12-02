@@ -5,7 +5,7 @@
 //! reported to the presentation (RC-10.5) and not logged; an action the presentation does
 //! not offer is refused before it reaches the model (PK-10.4).
 
-use crate::data::{observe, Data};
+use crate::data::Data;
 use crate::frame::{subst, CKind, CRep, Frame, Projector, Tf, ViewCtx};
 use crate::text::unit_text;
 use crate::{PDiag, Program};
@@ -621,7 +621,7 @@ impl Interactive {
     /// The current data of an observation of the presentation.
     pub fn observe(&self, name: &str) -> Result<Data, String> {
         let o = self.pres.observations.iter().find(|o| o.name == name).ok_or(format!("no observation `{name}`"))?;
-        observe(&self.cm, &self.session.current, o, self.session.log(), &self.pres.instruments)
+        crate::data::observe_shown(&self.cm, &self.session.current, o, self.session.log(), &self.pres.instruments, Some(self.t))
     }
 }
 

@@ -477,6 +477,39 @@ impl Instance {
         Json::Object(out)
     }
 
+    /// The observations of the open presentation as values (HI-5.4, MS-001): numbers in coherent SI units with the
+    /// observation's type, series as `[instant, value]` pairs, event records with their payloads. In an interactive
+    /// session a `live` observation is the value at the instant shown (`time`), so a host that seeks reads the instant
+    /// it asked for. In a lesson, the observations scheduled `on(...)`, as series; `time` is null.
+    pub fn observation_data(&self) -> Json {
+        let mut out = serde_json::Map::new();
+        let mut time = Json::Null;
+        match &self.mode {
+            Mode::Closed => {}
+            Mode::Interactive(i) => {
+                time = json!(i.t);
+                for o in &i.pres.observations {
+                    let ty = obs_type(&i.cm, o);
+                    let entry = match i.observe(&o.name) {
+                        Ok(d) => data_json(&i.cm, &i.session.current, o, &d, ty.as_ref()),
+                        Err(e) => json!({ "kind": "error", "message": e }),
+                    };
+                    out.insert(o.name.clone(), entry);
+                }
+            }
+            Mode::Lesson(l) => {
+                for o in &l.pb.pres.observations {
+                    if matches!(o.schedule, Schedule::On { .. }) {
+                        let ty = obs_type(&l.pb.cm, o);
+                        let points: Vec<Json> = l.pb.observed(&o.name).iter().map(|(p, v)| json!([p, value_json(v, ty.as_ref())])).collect();
+                        out.insert(o.name.clone(), json!({ "kind": "series", "type": ty, "points": points }));
+                    }
+                }
+            }
+        }
+        json!({ "time": time, "observations": out })
+    }
+
     // ------------------------------------------------------------ interactive mode
 
     fn interactive(&mut self) -> Result<&mut Interactive, Json> {
@@ -1209,6 +1242,51 @@ fn fmt_op(cm: &CModel, run: &prismal_runtime::Run, t: f64, op: &Op) -> String {
 }
 
 /// Observation data as text lines (PK-3.5).
+/// A kernel value as JSON, in coherent SI units: a number, a Boolean, an array for vectors, points, tuples and fields, the
+/// case's name for an enumeration, and null for a value that is absent or a function (MS-001).
+fn value_json(v: &prismal_kernel::Value, ty: Option<&prismal_ir::Type>) -> Json {
+    use prismal_kernel::Value as V;
+    match v {
+        V::Bool(b) => json!(b),
+        V::Num(x) => json!(x),
+        V::Vec(a) | V::Point(a) => json!(a.v[..a.n as usize].to_vec()),
+        V::Tuple(items) => {
+            let types: Vec<Option<&prismal_ir::Type>> = match ty {
+                Some(prismal_ir::Type::Tuple { items: t }) if t.len() == items.len() => t.iter().map(Some).collect(),
+                _ => vec![None; items.len()],
+            };
+            Json::Array(items.iter().zip(types).map(|(x, t)| value_json(x, t)).collect())
+        }
+        V::Case(k) => match ty {
+            Some(prismal_ir::Type::Enum { cases, .. }) => cases.get(*k as usize).map_or(json!(k), |c| json!(c)),
+            _ => json!(k),
+        },
+        V::Field(cells) => json!(cells.as_ref()),
+        V::Func(_) => Json::Null,
+        V::Absent(status) => json!({ "absent": status.cause }),
+    }
+}
+
+/// The data of one observation as JSON (MS-001).
+fn data_json(cm: &CModel, run: &prismal_runtime::Run, o: &Observation, d: &Data, ty: Option<&prismal_ir::Type>) -> Json {
+    match d {
+        Data::Value(x) => json!({ "kind": "value", "type": ty, "value": value_json(x, ty) }),
+        Data::Series(s) => json!({ "kind": "series", "type": ty, "points": s.iter().map(|(t, x)| json!([t, value_json(x, ty)])).collect::<Vec<_>>() }),
+        Data::Events(es) => {
+            let events: Vec<Json> = es
+                .iter()
+                .map(|e| {
+                    let payload = e.payload.as_ref().map(|v| value_json(v, None));
+                    json!({ "event": e.event, "name": e.name, "t": e.t, "n": e.n, "zeno": e.zeno, "payload": payload })
+                })
+                .collect();
+            json!({ "kind": "events", "events": events })
+        }
+        Data::Diagnostics(ds) => json!({ "kind": "diagnostics", "messages": ds.iter().map(|d| d.message.clone()).collect::<Vec<_>>() }),
+        Data::Interventions(_) => json!({ "kind": "interventions", "lines": fmt_data(cm, run, o, d) }),
+    }
+}
+
 fn fmt_data(cm: &CModel, run: &prismal_runtime::Run, o: &Observation, d: &Data) -> Vec<String> {
     let ty = obs_type(cm, o);
     let v = |x: &prismal_kernel::Value| ty.as_ref().map(|t| fmt_value(x, t)).unwrap_or_else(|| x.to_string());

@@ -105,7 +105,13 @@ pub fn ensemble(run: &Run, expr: &prismal_ir::Expr, t: f64, n: usize) -> Result<
 /// Observes a run. `interventions` is the committed intervention log of the run's session;
 /// `instruments` the presentation's, through which an observation may read (PK-3.7).
 pub fn observe(cm: &CModel, run: &Run, obs: &Observation, interventions: &[Scheduled], instruments: &[Instrument]) -> Result<Data, String> {
-    let data = observe_exact(cm, run, obs, interventions)?;
+    observe_shown(cm, run, obs, interventions, instruments, None)
+}
+
+/// `observe`, for a session that displays an instant: a `live` observation is the value at that instant (PK section 3, the schedule table), not at
+/// the end of the run. `None` is the end of the run, as for a run that is not displayed.
+pub fn observe_shown(cm: &CModel, run: &Run, obs: &Observation, interventions: &[Scheduled], instruments: &[Instrument], shown: Option<f64>) -> Result<Data, String> {
+    let data = observe_exact(cm, run, obs, interventions, shown)?;
     let Source::Expr { expr } = &obs.source else { return Ok(data) };
     let ty = prismal_kernel::compile_expr(cm, expr, None).map_err(|d| format!("{d:?}"))?.1;
     let Some(m) = meter(cm, instruments, obs.instrument.as_ref(), expr, &ty)? else { return Ok(data) };
@@ -126,7 +132,7 @@ pub fn observe(cm: &CModel, run: &Run, obs: &Observation, interventions: &[Sched
     })
 }
 
-fn observe_exact(cm: &CModel, run: &Run, obs: &Observation, interventions: &[Scheduled]) -> Result<Data, String> {
+fn observe_exact(cm: &CModel, run: &Run, obs: &Observation, interventions: &[Scheduled], shown: Option<f64>) -> Result<Data, String> {
     let w = window(cm, run, &obs.schedule)?;
     Ok(match &obs.source {
         Source::EventLog { event, zeno_only } => Data::Events(
@@ -148,7 +154,7 @@ fn observe_exact(cm: &CModel, run: &Run, obs: &Observation, interventions: &[Sch
             let eval = |vals: &[Value], t: f64| run.eval_state(&c, vals, t).map_err(|s| s.cause);
             match &obs.schedule {
                 Schedule::Live => {
-                    let t = run.end_time();
+                    let t = shown.map_or(run.end_time(), |t| t.clamp(run.config.t0, run.end_time()));
                     Data::Value(eval(&run.state_at(t), t)?)
                 }
                 Schedule::At { time, runs: Some(n) } => {

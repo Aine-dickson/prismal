@@ -9,6 +9,7 @@ Complete programs written the way an author would write them: a model, a lab and
 | [Where does a chain break?](chain.md) | objects and an undirected relation: beads joined by links that snap; clicks on members, a weight as a member payload; a lesson that requests for a member, intervenes, resets and hands over a slider |
 | [Why a metal spoon gets hot](heat.md) | a field along a spoon with a held end and cooling to the air, against its steady closed form; a material chosen by `select` from an enumeration; a lesson at five and twenty times speed with `restart` keeping the choice |
 | [Few molecules, many molecules](reaction.md) | a reversible reaction as random events beside its rate equation; counts drawn as staircases; a histogram of 200 runs that follows the learner's number of molecules; `restart` and `reseed` in a lab and a lesson |
+| [How fast does the heart beat when you move?](heart-rate.md) | a rate closing on a target set by one slider, faster up than down; a count of beats kept as model state, which a host reads as a number at the instant shown to draw a heart beating beside the lab |
 
 To open one in the web player, paste its program blocks into the Source tab. To export a lesson as a video:
 

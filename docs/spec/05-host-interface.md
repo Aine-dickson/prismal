@@ -63,7 +63,7 @@
 - **HI-5.2** A **frame** is the frame description of PK-12.1, which holds everything any renderer needs to draw it without the model (PK-12.1a): labels, the part a representation is dragged by, a control's symbol and display unit, the author's color and line by name (PK-6.6a, D-061), and for formulas and equations the symbolic IR and a layout drawable with text and lines (PK-6.5a, D-046). The host interface adds nothing specific to one medium; a binding for a medium may add to frames what that medium uses (the WebAssembly binding adds MathML).
 - **HI-5.2a** **Viewports** (D-047). Each view of a frame carries the viewport every renderer draws it with, and the engine maps raw input with: `box` (x, y, width, height in view coordinates) and `size` (its natural drawn size in pixels). A spatial view's box is its framing (the extent of its content with room around it; in a session grown to keep what it shows in view), changed by the learner's zoom and pan, or the timeline's camera (D-042); it is fitted into the drawn area, uniformly scaled and centred. A plot's box is its ranges, filling the drawn area less `margin` pixels on every side, `y` upwards. A frame also names the representation with keyboard focus (`focus`).
 - **HI-5.3** A host may draw frames with its own renderer, or use a reference renderer: `web/` draws frames in any web view, interactively; `prismal-svg` draws each frame as a standalone SVG document (still images, vector documents, image sequences for video). A renderer needs only layouts and frames.
-- **HI-5.4** **Observations** (PK section 3) of an instance's current run are available by name, as values and as text.
+- **HI-5.4** **Observations** (PK section 3) of an instance's current run are available by name, as values and as text. `observations` answers text lines. `observation_data` (D-108) answers values: numbers in coherent SI units with the observation's type, series as `[instant, value]` pairs, event records with their payloads. In an interactive session a `live` observation is the value at the instant shown (`time` in the answer); a lesson answers its observations scheduled `on(...)`.
 
 ---
 
@@ -106,7 +106,8 @@
 | `key_down` | `instance`, `key`, `shift`?, `time` in a lesson | `handled`, `action`, `focus` or `target`, the outcome |
 | `focus` | `instance`, `rep` or null, `time`? | `focus` |
 | `view_reset` | `instance`, `view` | `handled` |
-| `observations` | `instance` | observations by name |
+| `observations` | `instance` | observations by name, as text lines |
+| `observation_data` | `instance` | `time` and the observations by name, as values (HI-5.4, D-108) |
 
 ### 6.2 Diagnostics of the interface
 

@@ -2209,3 +2209,19 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** `lib/optics.prismal`; guide chapter 24 (Light as a wave: two sources, fringes on a screen, polarizers); the guide index and the player's examples.
 - **History:**
   - 2026-10-15 accepted under the owner's standing delegation and implemented.
+
+## D-108: Observations as values for hosts, and `live` at the instant shown
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** HI-5.4 says observations are available "as values and as text"; the host interface offered text only (`Instance::observations`). PK section 3 defines `live` as "the current value at the displayed instant"; the implementation evaluated it at the end of the run.
+- **Raised by:** the owner on 2026-12-02, so that a host can draw a scene driven by a model's values (field report MS-001, `docs/field-reports/mava-studio-2.md`): a picture of a heart that beats as often as a heart-rate model counts beats.
+- **Builds on:** D-044, D-045 (host interface), D-047 (the host owns the clock), PK section 3.
+- **Question:** How does a host read a model's values as numbers at the instant it shows, without parsing text?
+- **Options considered:** **parse the text lines**: loses precision and the type. **Link `prismal-present` directly**: loses instance handling and the interpretation of input. **A structured answer to a new operation, keeping `observations` as it is**: chosen. **Change `observations` itself**: breaks hosts that read the text.
+- **Accepted position:** a new operation `observation_data` answers `{ "time": t, "observations": { name: entry } }`. An entry is `{ "kind": "value", "type", "value" }`, `{ "kind": "series", "type", "points": [[t, value], ...] }`, `{ "kind": "events", "events": [{ event, name, t, n, zeno, payload }] }`, `{ "kind": "diagnostics", "messages" }`, `{ "kind": "interventions", "lines" }` or `{ "kind": "error", "message" }`. Numbers are in coherent SI units, as `set_input` and `request` take them; the type is the IR's type (so the unit's dimension is known); a vector, point, tuple or field is an array; an enumeration case is its name; an absent value is `{ "absent": reason }`. `time` is the instant shown in an interactive session, and null in a lesson (which lists the observations scheduled `on(...)`, as series). In an interactive session a `live` observation is evaluated at the instant shown, not at the end of the run.
+- **Reason:** a host that seeks must read the instant it asked for, and scrubbing back must give the value of the earlier instant. The model is deterministic (PK-9.3), so a count kept as model state (`der(beats) = rate`) gives a host an exact phase to draw a periodic scene by, with no integration in the host.
+- **Version 1 (D-081):** an added operation. One change of behaviour: `live` in an interactive session is now the value at the instant shown (what PK section 3 said); sessions whose run ends at the instant shown are unaffected, and a run that extends past it (`until`, or a host that seeks back) now reads the earlier instant. This also applies to the text form and to expectations that read `live` through an interactive session.
+- **Not yet:** event notifications to a host (MS-002); datasets as inputs (MS-003).
+- **Consequences:** `prismal-present` (`observe_shown`), `prismal-host` (`observation_data`), `docs/spec/05-host-interface.md` (HI-5.4, the operations table), the example `examples/heart-rate.md`, the field report (MS-001 closed).
+- **History:**
+  - 2026-12-02 accepted by the owner's instruction and implemented.
