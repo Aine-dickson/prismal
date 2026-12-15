@@ -2209,3 +2209,85 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** `lib/optics.prismal`; guide chapter 24 (Light as a wave: two sources, fringes on a screen, polarizers); the guide index and the player's examples.
 - **History:**
   - 2026-10-15 accepted under the owner's standing delegation and implemented.
+
+## D-108: Observations as values for hosts, and `live` at the instant shown
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** HI-5.4 says observations are available "as values and as text"; the host interface offered text only (`Instance::observations`). PK section 3 defines `live` as "the current value at the displayed instant"; the implementation evaluated it at the end of the run.
+- **Raised by:** the owner on 2026-12-02, so that a host can draw a scene driven by a model's values (field report MS-001, `docs/field-reports/mava-studio-2.md`): a picture of a heart that beats as often as a heart-rate model counts beats.
+- **Builds on:** D-044, D-045 (host interface), D-047 (the host owns the clock), PK section 3.
+- **Question:** How does a host read a model's values as numbers at the instant it shows, without parsing text?
+- **Options considered:** **parse the text lines**: loses precision and the type. **Link `prismal-present` directly**: loses instance handling and the interpretation of input. **A structured answer to a new operation, keeping `observations` as it is**: chosen. **Change `observations` itself**: breaks hosts that read the text.
+- **Accepted position:** a new operation `observation_data` answers `{ "time": t, "observations": { name: entry } }`. An entry is `{ "kind": "value", "type", "value" }`, `{ "kind": "series", "type", "points": [[t, value], ...] }`, `{ "kind": "events", "events": [{ event, name, t, n, zeno, payload }] }`, `{ "kind": "diagnostics", "messages" }`, `{ "kind": "interventions", "lines" }` or `{ "kind": "error", "message" }`. Numbers are in coherent SI units, as `set_input` and `request` take them; the type is the IR's type (so the unit's dimension is known); a vector, point, tuple or field is an array; an enumeration case is its name; an absent value is `{ "absent": reason }`. `time` is the instant shown in an interactive session, and null in a lesson (which lists the observations scheduled `on(...)`, as series). In an interactive session a `live` observation is evaluated at the instant shown, not at the end of the run.
+- **Reason:** a host that seeks must read the instant it asked for, and scrubbing back must give the value of the earlier instant. The model is deterministic (PK-9.3), so a count kept as model state (`der(beats) = rate`) gives a host an exact phase to draw a periodic scene by, with no integration in the host.
+- **Version 1 (D-081):** an added operation. One change of behaviour: `live` in an interactive session is now the value at the instant shown (what PK section 3 said); sessions whose run ends at the instant shown are unaffected, and a run that extends past it (`until`, or a host that seeks back) now reads the earlier instant. This also applies to the text form and to expectations that read `live` through an interactive session.
+- **Not yet:** event notifications to a host (MS-002); datasets as inputs (MS-003).
+- **Consequences:** `prismal-present` (`observe_shown`), `prismal-host` (`observation_data`), `docs/spec/05-host-interface.md` (HI-5.4, the operations table), the example `examples/heart-rate.md`, the field report (MS-001 closed).
+- **History:**
+  - 2026-12-02 accepted by the owner's instruction and implemented.
+
+## D-109: Source spans index the document the host passed in
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** for a Markdown document the host checked `markdown_source(md)`, which keeps the code blocks and blanks every other line. A diagnostic's `line` and `col` were right for the document, but `start` and `end` indexed the blanked text, so an editor holding the document could not place a mark from them (field report MS-006).
+- **Raised by:** the owner on 2026-12-15 (field report MS-006).
+- **Builds on:** D-044, D-045 (host interface), HI-3.4, HI-6.1.
+- **Question:** which text do `start` and `end` index?
+- **Accepted position:** the text that was passed in. For a Markdown document, `start` and `end` are byte offsets into the document, mapped from the extracted program (a code line is copied whole, so the offset within a line is unchanged). `Document::source` answers the text passed in. Plain program text is unchanged.
+- **Reason:** a host holds the document it loaded; offsets into a derived text are of no use to it. No separate pair is offered because nothing needs the blanked text.
+- **Consequences:** `prismal-host` (`document.rs`), `docs/spec/05-host-interface.md` (HI-3.4), the field report (MS-006 closed), test `spans_in_a_markdown_document_index_the_document`.
+- **History:**
+  - 2026-12-15 accepted by the owner's instruction and implemented.
+
+## D-110: A host sets parameters and lists its ports
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** `set_input` took only a binding of role `input`, so a host could set a parameter only through a panel control that the presentation declared for it, which it found by walking the frame. The `catalogue` listed no settable or readable names (field report MS-005).
+- **Raised by:** the owner on 2026-12-15 (field report MS-005).
+- **Builds on:** D-023 (intervenable parameters), D-051 (environment inputs), D-108, MK-6.10, RC-11.4, PK-10.4.
+- **Question:** how does a host set a model parameter and learn what it may set and read?
+- **Options considered:** **only document that hosts use controls**: leaves a program with a parameter and no control unreachable. **`set_input` accepts an intervenable parameter, plus a `ports` operation**: chosen. **A separate `set_param` operation**: a second name for one act; the host's act is the same as an input's, a value from outside at the instant shown.
+- **Accepted position:** `set_input` takes an `input` binding, or a parameter that is intervenable (MK-6.10), as an intervention at the instant shown with the same validation (ranges reject) and logging as a control. PK-10.4 (the presentation offers what the learner may change) does not limit the host. The operation `ports` answers `inputs`, `parameters`, `controls` and `outputs` with type, display unit, value, constraints, the control that offers each and how to set it (HI-5.5).
+- **Reason:** a host that binds its own widgets to a simulation needs the typed list of its settable and readable names without parsing the IR. Intervenability is the model's permission (D-023), and the host is the environment.
+- **Not changed:** a changed parameter does not restart state initialised from it; that remains the model's semantics (a `relaunch` event does it).
+- **Consequences:** `prismal-present` (`Interactive::set_input`), `prismal-host` (`ports`), `docs/spec/05-host-interface.md` (HI-4.3c, HI-5.5, operations table), tests `crates/prismal-host/tests/ports.rs`, the field report (MS-005 closed).
+- **History:**
+  - 2026-12-15 accepted by the owner's instruction and implemented.
+
+## D-111: Events as typed records for hosts
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** a host learned of model events only through an `event_log` observation declared in the program, answered as text lines (field report MS-002). The typed `EventRec` was not reachable.
+- **Raised by:** the owner on 2026-12-15 (field report MS-002).
+- **Builds on:** D-050 (payloads), D-108 (typed observations), PK-9.3 (deterministic runs), RC-15.1.
+- **Question:** how does a host get the name, instant and payload of events, for a window it chooses, and the instant of the next one?
+- **Options considered:** **notifications when a seek or run passes an event**: needs callbacks in a request and response protocol and gives a host nothing it cannot ask for. **An `event_log` declared by the author**: the host cannot choose the window. **A query operation**: chosen; the host schedules from a deterministic run, as the field report said the first option is enough.
+- **Accepted position:** the operation `events` answers typed records for a window (`event`, `from`, `after`, `to`, `limit`); the next occurrence is `after` with `limit` 1. An interactive session answers from its committed run, past the instant shown, with the run's `horizon`. A lesson answers the occurrences its playback announces, with the presentation instant `at`. Payloads are typed by the event's declared type (an enumeration case is its name, a vector an array); the same typing now applies to the events in `observation_data`.
+- **Reason:** a host reacts to a model event with a scene change at the right instant, and the model is deterministic.
+- **Not done:** notifications; a host asks again after an input, request or parameter change rewrites the run.
+- **Consequences:** `prismal-host` (`events`), `docs/spec/05-host-interface.md` (HI-5.6, operations table), tests `crates/prismal-host/tests/events.rs`, the field report (MS-002 closed).
+- **History:**
+  - 2026-12-15 accepted by the owner's instruction and implemented.
+
+## D-112: The engine can move between threads
+
+- **Source:** field report MS-004 (Mava Studio 2): a host framework that keeps its state behind a `Mutex` cannot hold an engine, because the compiled program was held in `Rc`.
+- **Question:** may an engine be moved to another thread?
+- **Options considered:** **state that an engine is confined to its creating thread**: the host plans around it, but every framework that requires `Send` needs a dedicated thread and a channel. **`Arc` for shared compiled data**: chosen; the cost is an atomic count where a plain count was.
+- **Accepted position:** the compiled program, its expressions, values and the ensemble cache use `Arc` (the cache a `Mutex`). `Engine`, `Instance` and `Document` are `Send`. They are not `Sync`: an engine is still used from one thread at a time (HI-2.3).
+- **Reason:** hosts decide their own threading (D-044).
+- **Consequences:** all crates that held `Rc`; `docs/spec/05-host-interface.md` (HI-2.3); test `engine_is_send` in `crates/prismal-host/tests/protocol.rs`; the field report (MS-004 closed).
+- **History:**
+  - 2026-12-15 accepted by the owner's delegation and implemented.
+
+## D-113: A host supplies a dataset as rows
+
+- **Source:** field report MS-003 (Mava Studio 2): a model input takes one number, so a host cannot give a model a table of measurements.
+- **Question:** how does a host give a model a list of values, such as a learner's table?
+- **Options considered:** **a new value type** (a typed series or table, replaced by one operation): clean, but a change to the kernel, the IR, the syntax and every renderer for a need that existing constructs meet. **A data table outside the model**, referenced from it: a second mechanism beside the types, with its own identity and update rules. **A collection of row objects filled by requests, with a batch operation**: chosen; it needs no language change (the owner's rule: reuse existing syntax first).
+- **Accepted position:** a dataset is a collection of row objects (`Row[max inf]`) and an event `on request(px: T, py: U)` that creates a row. The host operation `requests` makes a list of requests at the instant shown, in order, as one change; a refusal leaves none applied and names the index. A model that wants replacement declares a `clear` event that each row answers by destroying itself (`for r in rows { event gone on clear { destroy r } }`).
+- **Reason:** a host reacts to nothing new in the language, and tables of any shape (columns are the row's bindings) work today.
+- **Not done:** a list or table type; a way to give a model a series that no member reads one at a time; a row's number is never reused, so a table replaced many times counts toward a declared limit (`[max inf]` grows its capacity by recomputing the run, D-066). Revisit when content needs a time series as a value (for example `interpolate(table, t)`) or tables too large for one member per row.
+- **Consequences:** `prismal-host` (`requests`), `docs/spec/05-host-interface.md` (HI-4.3c, operations table), guide chapter 12, tests `crates/prismal-host/tests/rows.rs`, the field report (MS-003 closed for the row case).
+- **History:**
+  - 2026-12-15 accepted by the owner's delegation and implemented.

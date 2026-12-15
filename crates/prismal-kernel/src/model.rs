@@ -23,7 +23,7 @@ pub struct CBinding {
 /// Evaluates a pointwise expression in every cell of `grid`: a field's value (D-091).
 pub fn per_cell(e: &CExpr, grid: &crate::eval::CGrid, c: &Ctx) -> Result<Value, Status> {
     if let Some(v) = e.eval_cells(c, grid) {
-        return Ok(Value::Field(std::rc::Rc::new(v)));
+        return Ok(Value::Field(std::sync::Arc::new(v)));
     }
     let mut out = Vec::with_capacity(grid.cells());
     for k in 0..grid.cells() {
@@ -31,7 +31,7 @@ pub fn per_cell(e: &CExpr, grid: &crate::eval::CGrid, c: &Ctx) -> Result<Value, 
         let inner = Ctx { vals: c.vals, der: c.der, t: c.t, t0: c.t0, args: &args, payloads: c.payloads, draws: c.draws, noise: c.noise, point: Some(k) };
         out.push(e.eval(&inner)?.num());
     }
-    Ok(Value::Field(std::rc::Rc::new(out)))
+    Ok(Value::Field(std::sync::Arc::new(out)))
 }
 
 /// How a continuous state's rate is formed (MK-14.7 to MK-14.11).
@@ -234,7 +234,7 @@ pub struct CModel {
     pub equations: Vec<CEquation>,
     pub constraints: Vec<CConstraint>,
     /// Declared functions, compiled, with their types (D-048).
-    pub functions: std::collections::HashMap<Id, (std::rc::Rc<crate::eval::CExpr>, Type)>,
+    pub functions: std::collections::HashMap<Id, (std::sync::Arc<crate::eval::CExpr>, Type)>,
     /// MK-14.15: no flows and no events other than requests.
     pub is_static: bool,
     /// The stream key of each white noise in the flows, by noise number (D-090); a model
@@ -318,7 +318,7 @@ impl CModel {
             vals[i] = match (v, b.role) {
                 (Ok(v), _) => v,
                 // A derived binding may start with no value (D-106); stored values may not.
-                (Err(s), Role::Derived) => Value::Absent(std::rc::Rc::new(s)),
+                (Err(s), Role::Derived) => Value::Absent(std::sync::Arc::new(s)),
                 (Err(s), _) => return Err(Status { kind: s.kind, cause: format!("initializing `{}`: {}", b.name, s.cause) }),
             };
         }
@@ -529,7 +529,7 @@ impl CModel {
             // status reaches state, through a flow, an event or an equation (MK-5.6, D-106).
             vals[i] = match v {
                 Ok(v) => v,
-                Err(s) => Value::Absent(std::rc::Rc::new(s)),
+                Err(s) => Value::Absent(std::sync::Arc::new(s)),
             };
         }
         Ok(())
@@ -802,7 +802,7 @@ impl CModel {
             let s = &y[c.offset..c.offset + c.len];
             vals[c.binding] = match &self.bindings[c.binding].ty {
                 Type::Quantity { .. } => Value::Num(s[0]),
-                Type::Field { .. } => Value::Field(std::rc::Rc::new(s.to_vec())),
+                Type::Field { .. } => Value::Field(std::sync::Arc::new(s.to_vec())),
                 Type::Point { .. } => Value::Point(Arr::from_slice(s)),
                 _ => Value::Vec(Arr::from_slice(s)),
             };
@@ -877,7 +877,7 @@ impl CModel {
         for c in &self.cont {
             let s = &dy[c.offset..c.offset + c.len];
             out[c.binding] = if self.bindings[c.binding].field.is_some() {
-                Value::Field(std::rc::Rc::new(s.to_vec()))
+                Value::Field(std::sync::Arc::new(s.to_vec()))
             } else if c.len == 1 && matches!(self.bindings[c.binding].ty, Type::Quantity { .. }) {
                 Value::Num(s[0])
             } else {

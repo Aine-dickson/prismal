@@ -8,7 +8,7 @@ use prismal_present::Program;
 use prismal_syntax::{compile, markdown_source, SourceMap};
 use serde::Serialize;
 use serde_json::{json, Value as Json};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// What a host sends: source text (the working syntax, or a Markdown document whose `text`
 /// and `cases` blocks form the program) or an IR document (04).
@@ -58,7 +58,7 @@ pub struct Document {
     /// (IR-1.6).
     spans: SourceMap,
     /// The checked program, when the document passes its checks.
-    program: Option<Rc<Program>>,
+    program: Option<Arc<Program>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -73,16 +73,43 @@ fn compile_content(content: Content) -> Result<Compiled, Vec<Diagnostic>> {
     match content {
         Content::Ir(ir) => Ok(Compiled { ir, text: None, spans: SourceMap::new() }),
         Content::Text(src) => {
-            let text = if src.contains("```") { markdown_source(&src) } else { src };
+            // The program of a Markdown document is its code blocks, other lines blanked
+            // (same line numbers). Offsets are mapped back to the document (HI-6.1).
+            let markdown = src.contains("```");
+            let text = if markdown { markdown_source(&src) } else { src.clone() };
+            let remap = |s: prismal_syntax::Span| -> prismal_syntax::Span {
+                if markdown {
+                    prismal_syntax::Span { start: document_offset(&src, &text, s.start), end: document_offset(&src, &text, s.end), ..s }
+                } else {
+                    s
+                }
+            };
             match compile(&text) {
-                Ok(c) => Ok(Compiled { ir: c.doc, text: Some(text), spans: c.source_map }),
+                Ok(c) => Ok(Compiled { ir: c.doc, spans: c.source_map.into_iter().map(|(k, v)| (k, remap(v))).collect(), text: Some(src.clone()) }),
                 Err(ds) => Err(ds
                     .into_iter()
-                    .map(|d| Diagnostic { code: d.code.to_string(), message: d.message, element: d.element, span: Some(d.span.into()) })
+                    .map(|d| Diagnostic { code: d.code.to_string(), message: d.message, element: d.element, span: Some(remap(d.span).into()) })
                     .collect()),
             }
         }
     }
+}
+
+/// The byte offset in `doc` that corresponds to byte `offset` of `blanked`, the program
+/// extracted from `doc` by `markdown_source`. Both have the same lines, and a code line is
+/// copied whole, so the offset into a line is the same in both.
+fn document_offset(doc: &str, blanked: &str, offset: usize) -> usize {
+    let offset = offset.min(blanked.len());
+    let line = blanked[..offset].matches('\n').count();
+    let blanked_start = blanked[..offset].rfind('\n').map_or(0, |i| i + 1);
+    let mut doc_start = 0;
+    for _ in 0..line {
+        match doc[doc_start..].find('\n') {
+            Some(i) => doc_start += i + 1,
+            None => return doc.len(),
+        }
+    }
+    (doc_start + offset - blanked_start).min(doc.len())
 }
 
 impl Document {
@@ -123,7 +150,7 @@ impl Document {
     fn check(&mut self) {
         match Program::new(self.ir.clone()) {
             Ok(p) => {
-                self.program = Some(Rc::new(p));
+                self.program = Some(Arc::new(p));
                 self.diagnostics = vec![];
             }
             Err(ds) => {
@@ -167,7 +194,7 @@ impl Document {
     }
 
     /// The checked program, or `None` when the document has diagnostics.
-    pub fn program(&self) -> Option<Rc<Program>> {
+    pub fn program(&self) -> Option<Arc<Program>> {
         self.program.clone()
     }
 

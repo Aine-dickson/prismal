@@ -511,7 +511,7 @@ pub fn pad3(a: &[f64]) -> [f64; 3] {
 /// the dimension of its space, and where it is on the state the view is drawn at.
 #[derive(Clone, Debug)]
 pub struct Moving {
-    parts: std::rc::Rc<(CExpr, CExpr, Option<CExpr>)>,
+    parts: std::sync::Arc<(CExpr, CExpr, Option<CExpr>)>,
     n: usize,
     at: [f64; 3],
     axes: [[f64; 3]; 3],
@@ -593,7 +593,7 @@ impl ViewCtx {
                             Some(y) => Some(axis(y)?),
                             None => None,
                         };
-                        let first = Moving { parts: std::rc::Rc::new((at, x, y)), n: sp.dimension as usize, at: [0.0; 3], axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] };
+                        let first = Moving { parts: std::sync::Arc::new((at, x, y)), n: sp.dimension as usize, at: [0.0; 3], axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] };
                         Some(first)
                     }
                 };
@@ -932,7 +932,7 @@ pub enum HistSource {
 
 /// The values of an ensemble and the configuration of the run they were computed for: a
 /// histogram recomputes its runs only when the learner changes the run (D-084).
-pub type EnsembleCache = std::rc::Rc<std::cell::RefCell<Option<(prismal_runtime::Config, Vec<f64>)>>>;
+pub type EnsembleCache = std::sync::Arc<std::sync::Mutex<Option<(prismal_runtime::Config, Vec<f64>)>>>;
 
 /// A group's transform in model coordinates (D-043): `p -> at + k R p` for points,
 /// `v -> k R v` for vectors, `R` a rotation. In the plane `R` turns about `z`; in a space of
@@ -1906,13 +1906,13 @@ fn project_in(cm: &CModel, ctx: &ViewCtx, r: &CRep, run: &Run, vals: &[Value], t
             };
             let (values, whence) = match source {
                 HistSource::Ensemble { expr, at, runs, cache } => {
-                    let cached = cache.borrow().as_ref().filter(|c| c.0 == run.config).map(|c| c.1.clone());
+                    let cached = cache.lock().unwrap().as_ref().filter(|c| c.0 == run.config).map(|c| c.1.clone());
                     let values = match cached {
                         Some(v) => Ok(v),
                         None => crate::data::ensemble(run, expr, *at, *runs).map(|vs| {
                             // The k-th run has the k-th seed (PK-3.8).
                             let xs: Vec<f64> = vs.into_iter().enumerate().filter_map(|(k, v)| num(read(meter, v, seed.wrapping_add(k as u64), *at))).collect();
-                            *cache.borrow_mut() = Some((run.config.clone(), xs.clone()));
+                            *cache.lock().unwrap() = Some((run.config.clone(), xs.clone()));
                             xs
                         }),
                     };

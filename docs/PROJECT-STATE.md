@@ -37,6 +37,7 @@ self-study, deep study, and syllabus-based educational content creation.
 | `docs/audit/2026-10-18-docs-assessment.md` | Assessment of the documentation for newcomers: findings DQ-01 to DQ-16 with status, principles for writing the guide, checks when a capability lands | Living |
 | `docs/design/` (01 to 09.11) | Exploration record: case catalogue, models, semantics, DSL study | Frozen, non-normative |
 | `docs/design/10-branding.md` | Name, taglines, descriptions | Current |
+| `docs/field-reports/mava-studio-2.md` | Limits a host (Mava Studio 2) hit in the host interface: requests for the owner's decision, MS-001 to MS-006 | Living |
 
 **Precedence:** divergence register, then the specification, then carried-forward record, then exploration record. Most of the exploration record's analysis (01 to 09.10) is carried forward; see the carried-forward record before assuming something must be redesigned.
 
@@ -128,6 +129,10 @@ self-study, deep study, and syllabus-based educational content creation.
 - **D-101:** algorithms: an event whose work is statements run in order (`set`, `emit`, `create`, `destroy`, `if`/`else`, `while`, `for i in [a, b]`, `step`), resumed at each occurrence and run to the next `step`; its net changes form its part of the transition; counters and temporaries are discrete bindings; `bars[j]` by computed numbers; `(5, 2, 7)[index]`; `floor`, `ceil`, `round`, `mod`; segments and polygons in plot views (MK-14.17 to MK-14.21, RC-5.12, PK-7.3b).
 - **D-102:** friction as a bounded holding force, `a == b policy enforce with F where |F| <= B`: holds within the bound, slips at it against the slip, holds again when the slip stops; `restitution e` on an enforced inequality: impacts reverse the gap's rate scaled by `e`, accumulating bounces end in contact (MK-12.12, MK-12.13, RC-5.13, RC-5.14).
 - **D-103:** geometric optics as the first-party module `optics`, written in Prismal: reflection, refraction with total internal reflection, intersections with planes and spheres, thin lenses, images, the lensmaker's equation, Cauchy's dispersion; ray paths are chains of derived values; units `nm`, `μm`.
+- **D-108:** observations as values for hosts: the operation `observation_data` (typed values, series, event records; coherent SI units with the type), and a `live` observation in an interactive session is the value at the instant shown (PK section 3); `examples/heart-rate.md`. MS-001 closed.
+- **D-109:** source spans (`start`, `end`) index the text the host passed in, for a Markdown document the document itself (field report MS-006).
+- **D-110:** a host sets an intervenable parameter with `set_input` and lists what it may set and read with `ports` (field report MS-005).
+- **D-111:** a host reads model events as typed records, and the next occurrence after an instant, with `events` (field report MS-002).
 - **D-107:** wave optics in `optics`: `wavenumber`, `two_slit`, `single_slit`, `grating`, `bright_angle`, `malus`, `brewster`; waves drawn as derived fields.
 - **D-106:** `first(e for b in c [if cond] by k)` (MK-8.3c); a derived binding may hold a status (MK-5.6a); `ray(P, d, back: s)` drawn to the view's edge (PK-6.3g); `color:` a wavelength; `thin_mirror`, `mirror_focus`, `plane_distance`, `meets_segment`.
 - **D-105:** declared frames: `frame F(at: P, x: u)` (a plane) or `(at: P, x: u, y: v)` (three dimensions), axes made orthonormal and right-handed; `e.in(F).k`; frames move when their expressions read time or state; `spatial(..., frame: F)` draws the space as seen from `F`, traces sample by sample; `coriolis`, `centrifugal` in `mechanics` (MK-4.6a, PK-7.2c).
@@ -361,3 +366,9 @@ Since 2026-09-30 the owner has delegated acceptance: recommended positions are r
 - Register IDs (`D-###`) and audit finding IDs (`F-##`) are permanent; refer to them by ID.
 - Releases (D-082): 0.x numbering; tags `vX.Y.Z` on the merged branch; one long-lived branch per minor version in progress (`v0.3`).
 - Writing style for all project text: plain punctuation (no em dashes, straight quotes), no decorative emoji, neutral documentation voice.
+| 2026-12-02 | Host interface (D-108): observations as values (`observation_data`), `live` at the instant shown, MS-001 closed; example `examples/heart-rate.md` (heart rate closing on an effort target, a count of beats a host reads to draw a beating heart). Done for the SVF integration (SVF repo `docs/svf-prismal-integration.md`). Branch `host-typed-observations`. |
+| 2026-12-15 | Host interface (D-109): source spans index the document the host passed in (MS-006 closed). Open host limits: MS-002 to MS-005 in `docs/field-reports/mava-studio-2.md`. Next: MS-005 (ports), then MS-002 (events). Branch `host-typed-observations`. |
+| 2026-12-15 | Host interface (D-110): `set_input` takes intervenable parameters, `ports` operation (MS-005 closed). Open host limits: MS-002 (events), MS-003 (datasets), MS-004 (`Send`). Next: MS-002. |
+| 2026-12-15 | Host interface (D-111): `events` operation (typed event records, next occurrence), MS-002 closed. Open host limits: MS-003 (datasets, needs a design pass), MS-004 (`Send`). |
+| 2026-12-15 | Host interface (D-112): `Rc` replaced by `Arc`, the engine, instances and documents are `Send`; MS-004 closed. Open host limit: MS-003 (datasets, needs a design pass). |
+| 2026-12-15 | Host interface (D-113): `requests` operation and the table-as-rows pattern (guide chapter 12), MS-003 closed for tables of rows. All MS-001 to MS-006 closed. |

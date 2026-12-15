@@ -10,7 +10,7 @@
 //!   is recomputed from them, which is deterministic (PK-8.7), so frames before an input
 //!   never change.
 
-use std::rc::Rc;
+use std::sync::Arc;
 use prismal_ir::present::{Action as TAction, LearnerInput, Observation, Schedule, Source};
 use prismal_ir::Op;
 use prismal_kernel::{compile_expr, CModel};
@@ -66,7 +66,7 @@ fn pdiags(_prog: &Program, ds: &[prismal_present::PDiag]) -> Json {
 /// An instance: a checked program and at most one open presentation of it. The program is
 /// shared with its document, and the instance keeps it alive (HI-2.2).
 pub struct Instance {
-    prog: Rc<Program>,
+    prog: Arc<Program>,
     mode: Mode,
     /// The views of the open presentation, with the learner's zoom and pan (D-047).
     views: Vec<ViewState>,
@@ -145,7 +145,7 @@ fn unhandled() -> Json {
 
 impl Instance {
     /// An instance with no presentation open yet.
-    pub fn new(prog: Rc<Program>) -> Instance {
+    pub fn new(prog: Arc<Program>) -> Instance {
         Instance { prog, mode: Mode::Closed, views: vec![], gesture: None, focus: None }
     }
 
@@ -477,6 +477,155 @@ impl Instance {
         Json::Object(out)
     }
 
+    /// The observations of the open presentation as values (HI-5.4, MS-001): numbers in coherent SI units with the
+    /// observation's type, series as `[instant, value]` pairs, event records with their payloads. In an interactive
+    /// session a `live` observation is the value at the instant shown (`time`), so a host that seeks reads the instant
+    /// it asked for. In a lesson, the observations scheduled `on(...)`, as series; `time` is null.
+    pub fn observation_data(&self) -> Json {
+        let mut out = serde_json::Map::new();
+        let mut time = Json::Null;
+        match &self.mode {
+            Mode::Closed => {}
+            Mode::Interactive(i) => {
+                time = json!(i.t);
+                for o in &i.pres.observations {
+                    let ty = obs_type(&i.cm, o);
+                    let entry = match i.observe(&o.name) {
+                        Ok(d) => data_json(&i.cm, &i.session.current, o, &d, ty.as_ref()),
+                        Err(e) => json!({ "kind": "error", "message": e }),
+                    };
+                    out.insert(o.name.clone(), entry);
+                }
+            }
+            Mode::Lesson(l) => {
+                for o in &l.pb.pres.observations {
+                    if matches!(o.schedule, Schedule::On { .. }) {
+                        let ty = obs_type(&l.pb.cm, o);
+                        let points: Vec<Json> = l.pb.observed(&o.name).iter().map(|(p, v)| json!([p, value_json(v, ty.as_ref())])).collect();
+                        out.insert(o.name.clone(), json!({ "kind": "series", "type": ty, "points": points }));
+                    }
+                }
+            }
+        }
+        json!({ "time": time, "observations": out })
+    }
+
+    /// The event occurrences of the open instance as typed records (HI-5.6, D-111). An
+    /// interactive session lists its committed run, past the instant shown: the model is
+    /// deterministic (PK-9.3), so a host may schedule from them; a lesson lists the
+    /// occurrences announced on its timeline, with the presentation instant `at` at which
+    /// playback reaches each. `window` bounds the instant (`t` of the run, `at` of a lesson):
+    /// `from` inclusive, `after` exclusive, `to` inclusive. `event` names or identifies one
+    /// event, and `limit` caps the count, so `after = t` with `limit = 1` is the next one.
+    pub fn events(&self, event: Option<&str>, from: Option<f64>, after: Option<f64>, to: Option<f64>, limit: Option<usize>) -> Json {
+        let keep = |x: f64| from.is_none_or(|a| x >= a) && after.is_none_or(|a| x > a) && to.is_none_or(|b| x <= b);
+        let wanted = |cm: &CModel, id: &str, name: &str| event.is_none_or(|e| e == id || e == name || cm.ir.events.iter().any(|x| x.id == id && x.name == e));
+        let payload_of = |cm: &CModel, id: &str, v: &Option<prismal_kernel::Value>| {
+            let ty = cm.ir.events.iter().find(|x| x.id == id).and_then(|x| x.payload.as_ref()).map(|p| &p.ty);
+            v.as_ref().map(|v| value_json(v, ty))
+        };
+        let mut out: Vec<Json> = vec![];
+        let (time, horizon);
+        match &self.mode {
+            Mode::Closed => return json!({ "time": Json::Null, "horizon": Json::Null, "events": out }),
+            Mode::Interactive(i) => {
+                time = json!(i.t);
+                horizon = i.session.current.end_time();
+                for e in prismal_present::data::events(&i.cm, &i.session.current) {
+                    if keep(e.t) && wanted(&i.cm, &e.event, &e.name) {
+                        out.push(json!({ "event": e.event, "name": e.name, "t": e.t, "n": e.n, "zeno": e.zeno, "payload": payload_of(&i.cm, &e.event, &e.payload) }));
+                    }
+                }
+            }
+            Mode::Lesson(l) => {
+                time = Json::Null;
+                horizon = l.pb.end;
+                let cm = &l.pb.cm;
+                for a in &l.pb.announcements {
+                    let id = cm.ir.events.iter().find(|x| x.name == a.event).map(|x| x.id.clone()).unwrap_or_default();
+                    if !keep(a.at) || !wanted(cm, &id, &a.event) {
+                        continue;
+                    }
+                    let rec = l.pb.runs[a.run].run.log.iter().find(|r| r.name == a.event && r.t == a.t);
+                    out.push(json!({
+                        "event": id, "name": a.event, "t": a.t, "at": a.at, "n": rec.map(|r| r.n), "zeno": rec.map(|r| r.zeno),
+                        "payload": rec.and_then(|r| payload_of(cm, &id, &r.payload)),
+                    }));
+                }
+                out.sort_by(|a, b| a["at"].as_f64().partial_cmp(&b["at"].as_f64()).unwrap_or(std::cmp::Ordering::Equal));
+            }
+        }
+        if let Some(n) = limit {
+            out.truncate(n);
+        }
+        json!({ "time": time, "horizon": horizon, "events": out })
+    }
+
+    /// What a host may set and read (HI-5.5, D-110): the model's inputs, the parameters an
+    /// intervention may change, the panel controls that offer a binding, and the
+    /// observations with their types. Values are in coherent SI units, at the instant shown.
+    pub fn ports(&self) -> Json {
+        let (mut inputs, mut parameters, mut controls, mut outputs) = (vec![], vec![], vec![], vec![]);
+        match &self.mode {
+            Mode::Closed => {}
+            Mode::Interactive(i) => {
+                let vals = i.session.current.state_at(i.t);
+                let reps: Vec<&CRep> = i.projector.views.iter().flat_map(|v| v.2.iter()).collect();
+                let control_of = |binding: &str| -> Option<Json> {
+                    reps.iter().find_map(|r| match &r.kind {
+                        CKind::Control { control, binding: b, min, max, step, options, .. } if b == binding => {
+                            Some(json!({ "rep": r.rep.id, "control": control, "min": min, "max": max, "step": step, "options": options }))
+                        }
+                        _ => None,
+                    })
+                };
+                for (idx, b) in i.cm.ir.bindings.iter().filter_map(|b| i.cm.index.get(&b.id).map(|&k| (k, b))) {
+                    let is_input = b.role == prismal_ir::Role::Input;
+                    if !(is_input || b.role == prismal_ir::Role::Parameter && b.is_intervenable()) {
+                        continue;
+                    }
+                    let constraint: Vec<String> = i
+                        .cm
+                        .ir
+                        .constraints
+                        .iter()
+                        .filter(|c| c.attached_to.as_deref() == Some(b.id.as_str()) && c.policy == prismal_ir::Policy::Reject)
+                        .map(|c| print(&c.cond, &i.cm, &[]))
+                        .collect();
+                    let entry = json!({
+                        "name": b.name,
+                        "id": b.id,
+                        "type": b.ty,
+                        "display_unit": b.display.unit,
+                        "value": value_json(&vals[idx], Some(&b.ty)),
+                        "set": "set_input",
+                        "constraints": constraint,
+                        "control": control_of(&b.id),
+                    });
+                    if is_input { inputs.push(entry) } else { parameters.push(entry) }
+                }
+                for r in &reps {
+                    if let CKind::Control { control, binding, idx, min, max, step, options, .. } = &r.kind {
+                        controls.push(json!({
+                            "rep": r.rep.id, "name": r.rep.name, "control": control, "binding": binding,
+                            "type": i.cm.bindings[*idx].ty, "min": min, "max": max, "step": step, "options": options,
+                            "value": value_json(&vals[*idx], Some(&i.cm.bindings[*idx].ty)), "set": "set_control",
+                        }));
+                    }
+                }
+                for o in &i.pres.observations {
+                    outputs.push(json!({ "name": o.name, "type": obs_type(&i.cm, o), "schedule": schedule_name(&o.schedule) }));
+                }
+            }
+            Mode::Lesson(l) => {
+                for o in &l.pb.pres.observations {
+                    outputs.push(json!({ "name": o.name, "type": obs_type(&l.pb.cm, o), "schedule": schedule_name(&o.schedule) }));
+                }
+            }
+        }
+        json!({ "inputs": inputs, "parameters": parameters, "controls": controls, "outputs": outputs })
+    }
+
     // ------------------------------------------------------------ interactive mode
 
     fn interactive(&mut self) -> Result<&mut Interactive, Json> {
@@ -549,6 +698,34 @@ impl Instance {
             (None, _) => None,
         };
         Self::outcome(i.request(event, value))
+    }
+
+    /// Several requests at the instant shown, in order, as one change (HI-4.3c, D-113): a host
+    /// supplies a dataset as one `add` request per row. If one is refused none stays applied.
+    pub fn requests(&mut self, list: &[Json]) -> Json {
+        let mut done = 0;
+        for (k, item) in list.iter().enumerate() {
+            let Some(event) = item.get("event").and_then(Json::as_str) else {
+                self.undo_n(done);
+                return json!({ "ok": false, "why": "refused", "index": k, "message": "each request names an `event`" });
+            };
+            let mut out = self.request(event, item.get("payload"));
+            if out["ok"] != json!(true) {
+                self.undo_n(done);
+                out["index"] = json!(k);
+                return out;
+            }
+            done += 1;
+        }
+        json!({ "ok": true, "applied": done })
+    }
+
+    fn undo_n(&mut self, n: usize) {
+        if let Ok(i) = self.interactive() {
+            for _ in 0..n {
+                i.undo();
+            }
+        }
     }
 
     /// Clicks or activates a representation that requests an event (D-059).
@@ -1182,6 +1359,17 @@ fn extent<'a>(shapes: impl Iterator<Item = &'a Shape>) -> [f64; 4] {
     e
 }
 
+fn schedule_name(s: &Schedule) -> &'static str {
+    match s {
+        Schedule::Live => "live",
+        Schedule::Every { .. } => "every",
+        Schedule::At { .. } => "at",
+        Schedule::On { .. } => "on",
+        Schedule::Over { .. } => "over",
+        Schedule::Run => "run",
+    }
+}
+
 fn obs_type(cm: &CModel, o: &Observation) -> Option<prismal_ir::Type> {
     match &o.source {
         Source::Expr { expr } => compile_expr(cm, expr, None).ok().map(|x| x.1),
@@ -1209,6 +1397,52 @@ fn fmt_op(cm: &CModel, run: &prismal_runtime::Run, t: f64, op: &Op) -> String {
 }
 
 /// Observation data as text lines (PK-3.5).
+/// A kernel value as JSON, in coherent SI units: a number, a Boolean, an array for vectors, points, tuples and fields, the
+/// case's name for an enumeration, and null for a value that is absent or a function (MS-001).
+fn value_json(v: &prismal_kernel::Value, ty: Option<&prismal_ir::Type>) -> Json {
+    use prismal_kernel::Value as V;
+    match v {
+        V::Bool(b) => json!(b),
+        V::Num(x) => json!(x),
+        V::Vec(a) | V::Point(a) => json!(a.v[..a.n as usize].to_vec()),
+        V::Tuple(items) => {
+            let types: Vec<Option<&prismal_ir::Type>> = match ty {
+                Some(prismal_ir::Type::Tuple { items: t }) if t.len() == items.len() => t.iter().map(Some).collect(),
+                _ => vec![None; items.len()],
+            };
+            Json::Array(items.iter().zip(types).map(|(x, t)| value_json(x, t)).collect())
+        }
+        V::Case(k) => match ty {
+            Some(prismal_ir::Type::Enum { cases, .. }) => cases.get(*k as usize).map_or(json!(k), |c| json!(c)),
+            _ => json!(k),
+        },
+        V::Field(cells) => json!(cells.as_ref()),
+        V::Func(_) => Json::Null,
+        V::Absent(status) => json!({ "absent": status.cause }),
+    }
+}
+
+/// The data of one observation as JSON (MS-001).
+fn data_json(cm: &CModel, run: &prismal_runtime::Run, o: &Observation, d: &Data, ty: Option<&prismal_ir::Type>) -> Json {
+    match d {
+        Data::Value(x) => json!({ "kind": "value", "type": ty, "value": value_json(x, ty) }),
+        Data::Series(s) => json!({ "kind": "series", "type": ty, "points": s.iter().map(|(t, x)| json!([t, value_json(x, ty)])).collect::<Vec<_>>() }),
+        Data::Events(es) => {
+            let events: Vec<Json> = es
+                .iter()
+                .map(|e| {
+                    let declared = cm.ir.events.iter().find(|x| x.id == e.event).and_then(|x| x.payload.as_ref()).map(|p| &p.ty);
+                    let payload = e.payload.as_ref().map(|v| value_json(v, declared));
+                    json!({ "event": e.event, "name": e.name, "t": e.t, "n": e.n, "zeno": e.zeno, "payload": payload })
+                })
+                .collect();
+            json!({ "kind": "events", "events": events })
+        }
+        Data::Diagnostics(ds) => json!({ "kind": "diagnostics", "messages": ds.iter().map(|d| d.message.clone()).collect::<Vec<_>>() }),
+        Data::Interventions(_) => json!({ "kind": "interventions", "lines": fmt_data(cm, run, o, d) }),
+    }
+}
+
 fn fmt_data(cm: &CModel, run: &prismal_runtime::Run, o: &Observation, d: &Data) -> Vec<String> {
     let ty = obs_type(cm, o);
     let v = |x: &prismal_kernel::Value| ty.as_ref().map(|t| fmt_value(x, t)).unwrap_or_else(|| x.to_string());

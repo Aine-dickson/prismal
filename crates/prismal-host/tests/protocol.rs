@@ -299,7 +299,7 @@ presentation Lab for Lamp {
 fn closing_frees_documents_and_instances() {
     let mut e = Engine::new();
     let d = e.load(Content::Text(DROP.into())).unwrap();
-    let weak = std::rc::Rc::downgrade(&e.document(&d).unwrap().program().unwrap());
+    let weak = std::sync::Arc::downgrade(&e.document(&d).unwrap().program().unwrap());
     let (i, _) = e.open(&d, "Lab", false).unwrap();
     // Instances keep the program alive across updates of their document (HI-2.2).
     e.document_mut(&d).unwrap().update(Content::Text(DROP.replace("9.81", "9.8"))).unwrap();
@@ -314,4 +314,96 @@ fn closing_frees_documents_and_instances() {
     }
     assert_eq!(e.open_handles(), (1, 0));
     assert!(e.close("d1").is_ok() && e.close("d1").is_err());
+}
+
+/// A host reads the observations as values (HI-5.4, MS-001): numbers in coherent SI units with their type, the value of a
+/// `live` observation at the instant shown (so that seeking, forward or back, gives the value of that instant), and the
+/// text form unchanged.
+#[test]
+fn observations_as_values_at_the_instant_shown() {
+    const HEART: &str = "model HeartRate {
+  param { rest: Frequency = 70 /min; top: Frequency = 190 /min; effort: Real = 0 in [0, 1]; tau: Time = 30 s }
+  derived { target: Frequency = rest + effort * (top - rest) }
+  state { rate: Frequency = rest; beats: Real = 0 }
+  flow { der(rate) = (target - rate) / tau; der(beats) = rate }
+  discrete { climbing: Boolean = false }
+  event faster on request { set climbing = true }
+}
+presentation Lab for HeartRate {
+  until t0 + 300 s
+  view rate_plot: plot(x: [0 s, 300 s], y: [40 /min, 200 /min]) { series_plot(rate every 1 s) }
+  panel controls { slider(effort, range: [0, 1]) }
+  observe { rate_now = rate live; beats_now = beats live; flag = climbing live; at_100 = beats at t0 + 100 s; log = event_log over [t0, t0 + 300 s] }
+}
+";
+    let mut e = Engine::new();
+    let d = load(&mut e, HEART);
+    let o = ok(&mut e, json!({ "protocol": 1, "op": "open", "document": d, "presentation": "Lab" }));
+    let lab = o["instance"].as_str().unwrap().to_string();
+    let slider = ok(&mut e, json!({ "protocol": 1, "op": "frame", "instance": lab }))["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|v| v["reps"].as_array().unwrap().clone())
+        .find(|r| r["kind"] == "slider")
+        .unwrap()["id"]
+        .clone();
+    // Effort 0.5 from the start: the rate closes on 130 beats a minute with a time constant of 30 s.
+    let r = ok(&mut e, json!({ "protocol": 1, "op": "set_control", "instance": lab, "rep": slider, "value": 0.5 }));
+    assert_eq!(r["ok"], true, "{r}");
+    let beats = |t: f64| 130.0 / 60.0 * t - (130.0 - 70.0) / 60.0 * 30.0 * (1.0 - (-t / 30.0).exp());
+    let rate = |t: f64| (130.0 - 60.0 * (-t / 30.0).exp()) / 60.0;
+    let read = |e: &mut Engine, t: f64| {
+        ok(e, json!({ "protocol": 1, "op": "seek", "instance": lab, "time": t }));
+        ok(e, json!({ "protocol": 1, "op": "observation_data", "instance": lab }))
+    };
+    for t in [100.0, 20.0, 250.0, 0.0] {
+        let data = read(&mut e, t);
+        assert_eq!(data["time"], t, "{data}");
+        let obs = &data["observations"];
+        assert_eq!(obs["beats_now"]["kind"], "value");
+        let (b, r) = (obs["beats_now"]["value"].as_f64().unwrap(), obs["rate_now"]["value"].as_f64().unwrap());
+        assert!((b - beats(t)).abs() < 1e-4, "beats at {t} s: {b} against {}", beats(t));
+        assert!((r - rate(t)).abs() < 1e-6, "rate at {t} s, in beats a second: {r} against {}", rate(t));
+        // The value carries its type, so a host knows what the number is.
+        assert!(obs["rate_now"]["type"].is_object(), "{}", obs["rate_now"]);
+        assert_eq!(obs["flag"]["value"], false);
+    }
+    // An observation at a fixed instant does not move with the instant shown; a series is `[instant, value]` pairs.
+    let at = read(&mut e, 5.0);
+    assert!((at["observations"]["at_100"]["value"].as_f64().unwrap() - beats(100.0)).abs() < 1e-4, "{at}");
+    // An event record carries its name and instant; a request makes one.
+    ok(&mut e, json!({ "protocol": 1, "op": "seek", "instance": lab, "time": 7.0 }));
+    ok(&mut e, json!({ "protocol": 1, "op": "request", "instance": lab, "event": "faster" }));
+    let after = ok(&mut e, json!({ "protocol": 1, "op": "observation_data", "instance": lab }));
+    assert_eq!(after["observations"]["flag"]["value"], true, "{after}");
+    let events = after["observations"]["log"]["events"].as_array().unwrap();
+    assert!(events.iter().any(|x| x["name"] == "faster" && (x["t"].as_f64().unwrap() - 7.0).abs() < 1e-9), "{after}");
+    // The text form is as it was.
+    let text = ok(&mut e, json!({ "protocol": 1, "op": "observations", "instance": lab }));
+    assert!(text["log"].to_string().contains("faster at 7 s"), "{text}");
+}
+
+#[test]
+fn spans_in_a_markdown_document_index_the_document() {
+    let mut e = Engine::new();
+    let md = "# A lesson\n\nSome prose with a `code` mention.\n\n```text\nmodel M {\n  param { a: Real = 1 }\n  derived { b: Length = a }\n}\n```\n\nClosing words.\n";
+    let d = ok(&mut e, json!({ "protocol": 1, "op": "load", "text": md }));
+    let span = &d["diagnostics"][0]["span"];
+    assert_eq!(span["line"], 8);
+    let (start, end) = (span["start"].as_u64().unwrap() as usize, span["end"].as_u64().unwrap() as usize);
+    let line_start = md.lines().take(7).map(|l| l.len() + 1).sum::<usize>();
+    assert!(start >= line_start && start < md.len(), "{span}");
+    assert!(md[start..end.max(start)].len() <= md[line_start..].find('\n').unwrap() + 100);
+    assert!(md[line_start..].starts_with("  derived"), "line 8 starts at {line_start}");
+    assert_eq!(start - line_start, span["col"].as_u64().unwrap() as usize - 1, "{span}");
+}
+
+/// MS-004: an engine and what it holds can be moved to another thread.
+#[test]
+fn engine_is_send() {
+    fn is_send<T: Send>() {}
+    is_send::<prismal_host::Engine>();
+    is_send::<prismal_host::Instance>();
+    is_send::<prismal_host::Document>();
 }

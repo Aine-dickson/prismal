@@ -126,6 +126,57 @@ run row of Row with RowView {
 
 `object Ball { ... }` declares a type; `balls: Ball[5]` makes five, with `index` the number of each; `sum(... for b in balls)` adds over them; `for b in balls { ... }` draws one marker per ball. Members can also come and go during a run (`Drop[max 40]`, or `[max inf]` for no limit) and be joined by relations (springs, bonds). Chapter 9.
 
+## Take a table of data from the host
+
+A host that holds a table (measurements a learner entered, a class list) gives it to a model as rows. The model declares what a row is and an event that adds one; the host requests that event once per row, all in one batch. No new type is needed: a collection of rows is the table.
+
+**Goal.** A model that holds a table of points a host supplies, shows them and reads their mean.
+**How it is built.** An object type for a row, a collection without a limit, an event `on request` that makes a row from its payload, and an event `clear` that removes every row so the host can replace the table.
+
+```text
+space Plane = euclidean(2)
+
+model Table in Plane {
+  object Row {
+    state {
+      x: Length = 0 m
+      y: Length = 0 m
+    }
+  }
+  parts { rows: Row[max inf] }
+  event add on request(px: Length, py: Length) { create rows { x = px; y = py } }
+  event clear on request { }
+  for r in rows { event gone on clear { destroy r } }
+  derived {
+    n: Real = count(rows)
+    mean_y: Length = sum(r.y for r in rows) / count(rows) otherwise 0 m
+  }
+}
+
+presentation TableView for Table {
+  view scene: spatial(Plane, scale: 1 m -> 10 px, y: up) {
+    for r in rows { marker(origin + (r.x, r.y)) as point }
+  }
+  panel numbers {
+    label(n)
+    label(mean_y)
+  }
+}
+```
+
+The host sends the rows with the protocol's `requests` operation:
+
+```json
+{"op": "requests", "instance": "i1", "requests": [
+  {"event": "clear"},
+  {"event": "add", "payload": [1, 2]},
+  {"event": "add", "payload": [2, 4]},
+  {"event": "add", "payload": [3, 9]}
+]}
+```
+
+The requests apply in order at the instant shown, as one change: if one is refused (a payload of the wrong shape, say) none of them stays applied, and the answer names the index of the one that was. Starting a batch with `clear` replaces the table; leaving it out adds to it. A row keeps its number for the whole run, so after a replacement the new rows are `rows[4]` and on, and every aggregate sees only the rows that exist. Chapter 9 explains collections that change; the [host interface](../spec/05-host-interface.md) (HI-4.3c) explains the operation.
+
 ## More recipes in the chapters
 
 | To ... | Use | Chapter |
