@@ -372,3 +372,4 @@ Since 2026-09-30 the owner has delegated acceptance: recommended positions are r
 | 2026-12-15 | Host interface (D-111): `events` operation (typed event records, next occurrence), MS-002 closed. Open host limits: MS-003 (datasets, needs a design pass), MS-004 (`Send`). |
 | 2026-12-15 | Host interface (D-112): `Rc` replaced by `Arc`, the engine, instances and documents are `Send`; MS-004 closed. Open host limit: MS-003 (datasets, needs a design pass). |
 | 2026-12-15 | Host interface (D-113): `requests` operation and the table-as-rows pattern (guide chapter 12), MS-003 closed for tables of rows. All MS-001 to MS-006 closed. |
+| 2026-12-15 | Sixth complete example, `examples/plate.md` (D-114): heat flow on a plate with arrows of the downhill direction; no language change needed, workarounds for vector fields and arrows over a field recorded. Branch `flow-example`. |
