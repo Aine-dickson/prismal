@@ -581,7 +581,7 @@ impl Instance {
                 };
                 for (idx, b) in i.cm.ir.bindings.iter().filter_map(|b| i.cm.index.get(&b.id).map(|&k| (k, b))) {
                     let is_input = b.role == prismal_ir::Role::Input;
-                    if !is_input && !(b.role == prismal_ir::Role::Parameter && b.is_intervenable()) {
+                    if !(is_input || b.role == prismal_ir::Role::Parameter && b.is_intervenable()) {
                         continue;
                     }
                     let constraint: Vec<String> = i

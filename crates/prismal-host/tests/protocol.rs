@@ -393,7 +393,7 @@ fn spans_in_a_markdown_document_index_the_document() {
     assert_eq!(span["line"], 8);
     let (start, end) = (span["start"].as_u64().unwrap() as usize, span["end"].as_u64().unwrap() as usize);
     let line_start = md.lines().take(7).map(|l| l.len() + 1).sum::<usize>();
-    assert!(start >= line_start && start + 1 <= md.len(), "{span}");
+    assert!(start >= line_start && start < md.len(), "{span}");
     assert!(md[start..end.max(start)].len() <= md[line_start..].find('\n').unwrap() + 100);
     assert!(md[line_start..].starts_with("  derived"), "line 8 starts at {line_start}");
     assert_eq!(start - line_start, span["col"].as_u64().unwrap() as usize - 1, "{span}");
