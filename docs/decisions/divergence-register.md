@@ -2291,3 +2291,19 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** `prismal-host` (`requests`), `docs/spec/05-host-interface.md` (HI-4.3c, operations table), guide chapter 12, tests `crates/prismal-host/tests/rows.rs`, the field report (MS-003 closed for the row case).
 - **History:**
   - 2026-12-15 accepted by the owner's delegation and implemented.
+
+## D-114: Sixth complete example, heat flow on a plate: what it found
+
+- **Source:** the sixth complete example, `examples/plate.md` (owner's choice, 2026-12-15): a hot spot spreading on a square plate, with arrows of the downhill direction, a lab and a narrated lesson, written with the language as it stands.
+- **Question:** what does a lesson that shows a vector derived from a field need that the language lacks?
+- **Findings:** no change to the language was needed for the example to work, and it is checked against the closed form of a Gaussian spreading in two dimensions (peak, mean, slope). It needed these workarounds, each a candidate for later:
+  - **Vector fields.** A field holds numbers (`of` is a quantity), so the downhill direction is two derived fields, `-gradient(T).x` and `-gradient(T).y` (components of a plane's `gradient` read with `.x` and `.y` already work).
+  - **Arrows over a field.** There is no representation that draws a vector field; the example lays out 81 probe members and draws one arrow per probe, reading the fields at the probe's point in the view (an object cannot read its container's fields).
+  - **A tuple scaled by a number** is a vector only where its dimension is declared (D-032), so an arrow's argument `gain * (a, b)` is refused (MK-E01); the scaling is written into the two fields.
+  - **Sliders** take no `label` (only `range`, `step`, `ends`, `when`); `ends` names the extremes.
+- **Found by stills:** probes 4 cm apart missed the steepest ring of a 2 cm spot (no arrows drawn): a 3 cm spot and 2 cm probes; each arrow carried a label (`label: none`); arrows enlarged by a lesson stayed enlarged after new spots were added (a lesson sets the gain back).
+- **Accepted position:** keep the language as it is; the example documents the workarounds on its page.
+- **Not done:** fields of vectors (storage, `gradient(T)` as a field value); a representation `arrows(...)` over a grid of cells; an `every` option for it. Revisit when a second lesson needs them.
+- **Consequences:** `examples/plate.md`, `examples/README.md`.
+- **History:**
+  - 2026-12-15 accepted by the owner's delegation; example written, cases pass, stills and an MP4 with system speech inspected.
