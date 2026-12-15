@@ -383,3 +383,18 @@ presentation Lab for HeartRate {
     let text = ok(&mut e, json!({ "protocol": 1, "op": "observations", "instance": lab }));
     assert!(text["log"].to_string().contains("faster at 7 s"), "{text}");
 }
+
+#[test]
+fn spans_in_a_markdown_document_index_the_document() {
+    let mut e = Engine::new();
+    let md = "# A lesson\n\nSome prose with a `code` mention.\n\n```text\nmodel M {\n  param { a: Real = 1 }\n  derived { b: Length = a }\n}\n```\n\nClosing words.\n";
+    let d = ok(&mut e, json!({ "protocol": 1, "op": "load", "text": md }));
+    let span = &d["diagnostics"][0]["span"];
+    assert_eq!(span["line"], 8);
+    let (start, end) = (span["start"].as_u64().unwrap() as usize, span["end"].as_u64().unwrap() as usize);
+    let line_start = md.lines().take(7).map(|l| l.len() + 1).sum::<usize>();
+    assert!(start >= line_start && start + 1 <= md.len(), "{span}");
+    assert!(md[start..end.max(start)].len() <= md[line_start..].find('\n').unwrap() + 100);
+    assert!(md[line_start..].starts_with("  derived"), "line 8 starts at {line_start}");
+    assert_eq!(start - line_start, span["col"].as_u64().unwrap() as usize - 1, "{span}");
+}

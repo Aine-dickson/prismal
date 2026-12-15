@@ -33,3 +33,33 @@ Each entry says what Mava needed, what the host interface gives, how to reproduc
 - **Mava workaround:** none yet. Candidate: write the data into the program text or the IR as constants and replace the document with `update` (whole-document replacement, identities kept; fine-grained edits are on the backlog).
 - **Suggested fix:** an input or payload type that carries a series (a list of numbers or pairs with units), or a document-level data table that a host can replace without a full program update. Whether the type system has a list or table type was not checked; if it does, the host operations need to accept it.
 - **Status:** open.
+
+## MS-004 The host's engine is not `Send`
+
+- **Found:** 2026-12-09, building the Simulation node (F11). Prismal at `a97df9b` (`host-typed-observations`).
+- **Mava record:** L-022.
+- **Limit:** `Engine`, `Instance` and `Document` hold the compiled program in `Rc` (`Rc<Program>`, `Rc<CExpr>`, `Rc<RefCell<Option<(Config, Vec<f64>)>>>` inside `prismal_present::interact::Interactive`), so none of them is `Send`. HI-2.3 asks only that an engine is used from one thread at a time. A host framework that keeps its state behind a `Mutex` (Rux's native resources do) cannot hold an engine, although only one thread would ever use it: moving the value to another thread is refused at compile time.
+- **Reproduction:** a struct holding `prismal_host::Engine` behind `std::sync::Mutex`, required to be `Send` (for example by `#[rux::resource]`); `cargo build` names the first `Rc` field that fails.
+- **Mava workaround:** the engine is created on a dedicated thread owned by `mava-sim` and driven through a channel, so the handle the Studio keeps is `Send`.
+- **Suggested fix:** `Arc` in place of `Rc` in the program and its compiled expressions, so an engine can be moved between threads (it still need not be `Sync`). If the cost on the web binding matters, the choice can be a type alias. Alternatively, state in HI-2.3 that an engine is confined to its creating thread, so a host plans for it.
+- **Status:** open.
+
+## MS-005 A host sets a parameter only through a panel control, and the catalogue lists no ports
+
+- **Found:** 2026-12-09, building ports and bindings (F12). Prismal at `a97df9b` (`host-typed-observations`).
+- **Mava record:** L-025.
+- **Limit:** Mava binds its own controls (a slider, a display) to a simulation and needs to set a model value and read another. `Instance::set_input` takes only a binding of role `input` (`prismal-present/src/interact.rs`: "`speed` is not an input of the model"), so a `param` such as the launch speed of the projectile lab cannot be set by a host. `set_control` can, but only for a control representation that a presentation panel declares for that binding (`slider(speed, ...)`), which the host finds by walking the frame's panel `reps` (`binding`, `id`, `min`, `max`, `value`). A program with a parameter and no panel control gives a host no way in. The catalogue (`catalogue` op) lists presentations, cases and model names only, so a host reads `Document::ir()` for `input` bindings and the frame for controls and has no typed list of what it may set or read; an observation's type and unit are known only after `observation_data` is read. Separately, changing a parameter at the instant shown does not restart state initialised from it (`vel = speed * (cos(angle), sin(angle))`), as the model's `relaunch` event does; that is the model's semantics, noted so a host knows a bound parameter and a launch are different things.
+- **Reproduction:** `set_input("speed", 30.0)` on the projectile lab's `ThrowLab` presentation answers the refusal above; `set_control` on `ThrowLab.view.controls.slider.2` succeeds.
+- **Mava workaround:** ports are the `input` bindings plus the numeric panel controls; parameters are set through `set_control`; outputs are the scalar `live` observations of the presentation.
+- **Suggested fix:** a `ports` (or extended `catalogue`) operation answering, for a presentation, the settable inputs and parameters (name, type, unit, range, how it is set) and the readable observations with their types and units; and either `set_input` accepting an intervenable parameter (MK-6.10) with the same logging as a control, or a documented statement that hosts drive parameters through controls.
+- **Status:** open.
+
+## MS-006 A diagnostic's byte offsets are in the extracted program, not in the Markdown document
+
+- **Found:** 2026-12-10, building the source editor (F14). Prismal at `a97df9b` (`host-typed-observations`).
+- **Mava record:** L-029.
+- **Limit:** for a Markdown document the host checks `markdown_source(md)`, which keeps only the code blocks and blanks every other line so that line numbers match. `Diagnostic.span` (`line`, `col`, `start`, `end`) therefore has a line and column that are right for the document and byte offsets that are right only for the blanked text (a problem at byte 1196 of the document reports `start: 125`). `Document::locate` has the same offsets. An editor that holds the document's text and marks a problem in place cannot use the offsets.
+- **Reproduction:** load the projectile example, change `speed: Velocity` to `speed: Velocityx`, read the span of `SX-E04` and index the document with it.
+- **Mava workaround:** the editor places a mark from `line` and `col` and sizes it by `end - start`.
+- **Suggested fix:** make `start` and `end` offsets into the text that was passed in (for Markdown, the document), or state in HI-6.1 which text they index and offer the document-relative pair as well.
+- **Status:** done (D-109, 2026-12-15): `start` and `end` index the text passed in, for a Markdown document the document itself. `line` and `col` unchanged.

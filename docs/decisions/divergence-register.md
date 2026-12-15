@@ -2225,3 +2225,16 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** `prismal-present` (`observe_shown`), `prismal-host` (`observation_data`), `docs/spec/05-host-interface.md` (HI-5.4, the operations table), the example `examples/heart-rate.md`, the field report (MS-001 closed).
 - **History:**
   - 2026-12-02 accepted by the owner's instruction and implemented.
+
+## D-109: Source spans index the document the host passed in
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** for a Markdown document the host checked `markdown_source(md)`, which keeps the code blocks and blanks every other line. A diagnostic's `line` and `col` were right for the document, but `start` and `end` indexed the blanked text, so an editor holding the document could not place a mark from them (field report MS-006).
+- **Raised by:** the owner on 2026-12-15 (field report MS-006).
+- **Builds on:** D-044, D-045 (host interface), HI-3.4, HI-6.1.
+- **Question:** which text do `start` and `end` index?
+- **Accepted position:** the text that was passed in. For a Markdown document, `start` and `end` are byte offsets into the document, mapped from the extracted program (a code line is copied whole, so the offset within a line is unchanged). `Document::source` answers the text passed in. Plain program text is unchanged.
+- **Reason:** a host holds the document it loaded; offsets into a derived text are of no use to it. No separate pair is offered because nothing needs the blanked text.
+- **Consequences:** `prismal-host` (`document.rs`), `docs/spec/05-host-interface.md` (HI-3.4), the field report (MS-006 closed), test `spans_in_a_markdown_document_index_the_document`.
+- **History:**
+  - 2026-12-15 accepted by the owner's instruction and implemented.

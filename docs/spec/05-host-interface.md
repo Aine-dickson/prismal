@@ -32,7 +32,7 @@
 - **HI-3.1** `load` takes source text in the working syntax, a Markdown document whose `text` and `cases` blocks form a program, or an IR document (04). It returns a document handle, or diagnostics when the program does not compile. A document that compiles but fails its checks (MK, PK diagnostics) is still loaded, so that an editor can show the diagnostics against it.
 - **HI-3.2** `update` replaces a document's content with new text or IR. The new IR keeps the identities of elements that match the previous version by declaration path (`reconcile`, D-036); `update` returns the identities that disappeared, so that a host can report broken references (PK-2.3).
 - **HI-3.3** `rename` renames a declared element by identity and keeps its identity (D-036). It is the operation a visual editor uses; a text edit that renames is a removal and an addition (HI-3.2).
-- **HI-3.4** A document answers with its **IR** (04), its **canonical text** (working syntax section 1.4), its **catalogue** (models, presentations with their kinds, cases) and its **diagnostics**. Each diagnostic has a code, a message, the identity of the element it concerns, and a source span when the document came from text.
+- **HI-3.4** A document answers with its **IR** (04), its **canonical text** (working syntax section 1.4), its **catalogue** (models, presentations with their kinds, cases) and its **diagnostics**. Each diagnostic has a code, a message, the identity of the element it concerns, and a source span when the document came from text: line and column from 1, and byte offsets `start` and `end` into the text the host passed in (for a Markdown document, the document itself; D-109).
 - **HI-3.5** Cases (`run` blocks) run headless on request and report each expectation (PK-4.2).
 
 ---
