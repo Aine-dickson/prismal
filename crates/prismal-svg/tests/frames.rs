@@ -9,7 +9,7 @@
 use prismal_host::{Content, Document, Instance};
 use prismal_svg::{all_reps, render, Options, Theme};
 use serde_json::Value as Json;
-use std::rc::Rc;
+use std::sync::Arc;
 
 fn open(key: &str, pres: &str) -> (Instance, Json) {
     let ex = prismal_web::examples::all().into_iter().find(|e| e.key == key).unwrap_or_else(|| panic!("no example {key}"));
@@ -112,7 +112,7 @@ fn every_presentation_draws() {
                 continue;
             }
             let name = p["name"].as_str().unwrap();
-            let mut inst = Instance::new(Rc::clone(&prog));
+            let mut inst = Instance::new(Arc::clone(&prog));
             let layout = inst.open(name, false).unwrap_or_else(|d| panic!("{d}"));
             let end = if layout["mode"] == "lesson" { layout["lesson"]["end"].as_f64() } else { layout["session"]["end"].as_f64() }.unwrap_or(0.0);
             for (k, t) in [0.0, end / 3.0, end].into_iter().enumerate() {

@@ -370,3 +370,4 @@ Since 2026-09-30 the owner has delegated acceptance: recommended positions are r
 | 2026-12-15 | Host interface (D-109): source spans index the document the host passed in (MS-006 closed). Open host limits: MS-002 to MS-005 in `docs/field-reports/mava-studio-2.md`. Next: MS-005 (ports), then MS-002 (events). Branch `host-typed-observations`. |
 | 2026-12-15 | Host interface (D-110): `set_input` takes intervenable parameters, `ports` operation (MS-005 closed). Open host limits: MS-002 (events), MS-003 (datasets), MS-004 (`Send`). Next: MS-002. |
 | 2026-12-15 | Host interface (D-111): `events` operation (typed event records, next occurrence), MS-002 closed. Open host limits: MS-003 (datasets, needs a design pass), MS-004 (`Send`). |
+| 2026-12-15 | Host interface (D-112): `Rc` replaced by `Arc`, the engine, instances and documents are `Send`; MS-004 closed. Open host limit: MS-003 (datasets, needs a design pass). |

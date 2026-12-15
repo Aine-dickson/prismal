@@ -299,7 +299,7 @@ presentation Lab for Lamp {
 fn closing_frees_documents_and_instances() {
     let mut e = Engine::new();
     let d = e.load(Content::Text(DROP.into())).unwrap();
-    let weak = std::rc::Rc::downgrade(&e.document(&d).unwrap().program().unwrap());
+    let weak = std::sync::Arc::downgrade(&e.document(&d).unwrap().program().unwrap());
     let (i, _) = e.open(&d, "Lab", false).unwrap();
     // Instances keep the program alive across updates of their document (HI-2.2).
     e.document_mut(&d).unwrap().update(Content::Text(DROP.replace("9.81", "9.8"))).unwrap();
@@ -397,4 +397,13 @@ fn spans_in_a_markdown_document_index_the_document() {
     assert!(md[start..end.max(start)].len() <= md[line_start..].find('\n').unwrap() + 100);
     assert!(md[line_start..].starts_with("  derived"), "line 8 starts at {line_start}");
     assert_eq!(start - line_start, span["col"].as_u64().unwrap() as usize - 1, "{span}");
+}
+
+/// MS-004: an engine and what it holds can be moved to another thread.
+#[test]
+fn engine_is_send() {
+    fn is_send<T: Send>() {}
+    is_send::<prismal_host::Engine>();
+    is_send::<prismal_host::Instance>();
+    is_send::<prismal_host::Document>();
 }

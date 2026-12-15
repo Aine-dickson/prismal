@@ -8,7 +8,7 @@ use crate::random::fnv1a;
 use crate::model::*;
 use prismal_ir::*;
 use std::collections::{BTreeSet, HashMap};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// A static diagnostic (MK section 18).
 #[derive(Clone, Debug, PartialEq)]
@@ -31,7 +31,7 @@ pub(crate) struct Scope<'a> {
     pub model: &'a Model,
     pub index: &'a HashMap<Id, usize>,
     /// Declared functions compiled so far, with their types (D-048).
-    pub funcs: &'a HashMap<Id, (Rc<CExpr>, Type)>,
+    pub funcs: &'a HashMap<Id, (Arc<CExpr>, Type)>,
     /// The model's grids, compiled (D-091).
     pub grids: &'a HashMap<Id, CGrid>,
 }
@@ -100,9 +100,9 @@ impl<'a, 'b> Tc<'a, 'b> {
             Type::Boolean => Value::Bool(false),
             Type::Vector { space, .. } => Value::Vec(Arr::from_slice(&vec![f64::NAN; self.space_dim(space).unwrap_or(2)])),
             Type::Point { space } => Value::Point(Arr::from_slice(&vec![f64::NAN; self.space_dim(space).unwrap_or(2)])),
-            Type::Tuple { items } => Value::Tuple(Rc::new(items.iter().map(|i| self.placeholder(i)).collect())),
+            Type::Tuple { items } => Value::Tuple(Arc::new(items.iter().map(|i| self.placeholder(i)).collect())),
             Type::Enum { .. } => Value::Case(0),
-            Type::Function { .. } => Value::Func(Rc::new(CExpr::Const(Value::Num(f64::NAN)))),
+            Type::Function { .. } => Value::Func(Arc::new(CExpr::Const(Value::Num(f64::NAN)))),
             _ => Value::Num(f64::NAN),
         }
     }
@@ -462,7 +462,7 @@ impl<'a, 'b> Tc<'a, 'b> {
                 };
                 self.lambda.pop();
                 let (bc, bt) = body?;
-                Some((CExpr::Lambda(Rc::new(bc)), Type::Function { params: lambda.params.clone(), result: Box::new(bt) }))
+                Some((CExpr::Lambda(Arc::new(bc)), Type::Function { params: lambda.params.clone(), result: Box::new(bt) }))
             }
             Expr::Otherwise { otherwise, default } => {
                 let (a, t) = self.expr(otherwise, exp)?;
@@ -983,7 +983,7 @@ fn role_word(r: Role) -> &'static str {
 /// Checks and compiles the declared enumerations and functions of a model (D-048, D-049).
 /// Functions are compiled callees first; a function that calls itself, directly or
 /// through others, is MK-E23.
-fn check_functions(spaces: &[Space], model: &Model, index: &HashMap<Id, usize>, diags: &mut Vec<Diagnostic>) -> HashMap<Id, (Rc<CExpr>, Type)> {
+fn check_functions(spaces: &[Space], model: &Model, index: &HashMap<Id, usize>, diags: &mut Vec<Diagnostic>) -> HashMap<Id, (Arc<CExpr>, Type)> {
     for e in &model.enums {
         if e.cases.is_empty() {
             diags.push(Diagnostic { code: "MK-E01", message: format!("enumeration `{}` has no cases", e.name), element: e.id.clone() });
@@ -1033,7 +1033,7 @@ fn check_functions(spaces: &[Space], model: &Model, index: &HashMap<Id, usize>, 
     for &i in &rec {
         diags.push(Diagnostic { code: "MK-E23", message: format!("declared function `{}` calls itself (MK-10.3)", fs[i].name), element: fs[i].id.clone() });
     }
-    let mut funcs: HashMap<Id, (Rc<CExpr>, Type)> = HashMap::new();
+    let mut funcs: HashMap<Id, (Arc<CExpr>, Type)> = HashMap::new();
     for i in order {
         let f = &fs[i];
         if fs[..i].iter().any(|g| g.name == f.name) || model.bindings.iter().any(|b| b.name == f.name) {
@@ -1049,7 +1049,7 @@ fn check_functions(spaces: &[Space], model: &Model, index: &HashMap<Id, usize>, 
         tc.closed = Some(f.name.clone());
         tc.lambda.push(f.params.iter().map(|p| p.ty.clone()).collect());
         if let Some(body) = tc.expect(&f.body, &f.result) {
-            funcs.insert(f.id.clone(), (Rc::new(body), f.ty()));
+            funcs.insert(f.id.clone(), (Arc::new(body), f.ty()));
         }
     }
     funcs
@@ -1707,7 +1707,7 @@ fn plan_solve(model: &Model, index: &HashMap<Id, usize>, eqs: &[crate::model::CE
 
 /// MK-9.5 (D-091): grids, each one axis (an interval of a quantity, cut into equal cells)
 /// whose bounds and number of cells are constant numbers.
-fn check_grids(spaces: &[Space], model: &Model, index: &HashMap<Id, usize>, funcs: &HashMap<Id, (Rc<CExpr>, Type)>, diags: &mut Vec<Diagnostic>) -> HashMap<Id, CGrid> {
+fn check_grids(spaces: &[Space], model: &Model, index: &HashMap<Id, usize>, funcs: &HashMap<Id, (Arc<CExpr>, Type)>, diags: &mut Vec<Diagnostic>) -> HashMap<Id, CGrid> {
     let mut out = HashMap::new();
     let no_grids = HashMap::new();
     let scope = Scope { spaces, model, index, funcs, grids: &no_grids };

@@ -42,7 +42,7 @@ Each entry says what Mava needed, what the host interface gives, how to reproduc
 - **Reproduction:** a struct holding `prismal_host::Engine` behind `std::sync::Mutex`, required to be `Send` (for example by `#[rux::resource]`); `cargo build` names the first `Rc` field that fails.
 - **Mava workaround:** the engine is created on a dedicated thread owned by `mava-sim` and driven through a channel, so the handle the Studio keeps is `Send`.
 - **Suggested fix:** `Arc` in place of `Rc` in the program and its compiled expressions, so an engine can be moved between threads (it still need not be `Sync`). If the cost on the web binding matters, the choice can be a type alias. Alternatively, state in HI-2.3 that an engine is confined to its creating thread, so a host plans for it.
-- **Status:** open.
+- **Status:** done (D-112, 2026-12-15): `Arc` in place of `Rc`; `Engine`, `Instance` and `Document` are `Send` (not `Sync`), checked by a test.
 
 ## MS-005 A host sets a parameter only through a panel control, and the catalogue lists no ports
 

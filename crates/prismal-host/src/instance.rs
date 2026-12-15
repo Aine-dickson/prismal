@@ -10,7 +10,7 @@
 //!   is recomputed from them, which is deterministic (PK-8.7), so frames before an input
 //!   never change.
 
-use std::rc::Rc;
+use std::sync::Arc;
 use prismal_ir::present::{Action as TAction, LearnerInput, Observation, Schedule, Source};
 use prismal_ir::Op;
 use prismal_kernel::{compile_expr, CModel};
@@ -66,7 +66,7 @@ fn pdiags(_prog: &Program, ds: &[prismal_present::PDiag]) -> Json {
 /// An instance: a checked program and at most one open presentation of it. The program is
 /// shared with its document, and the instance keeps it alive (HI-2.2).
 pub struct Instance {
-    prog: Rc<Program>,
+    prog: Arc<Program>,
     mode: Mode,
     /// The views of the open presentation, with the learner's zoom and pan (D-047).
     views: Vec<ViewState>,
@@ -145,7 +145,7 @@ fn unhandled() -> Json {
 
 impl Instance {
     /// An instance with no presentation open yet.
-    pub fn new(prog: Rc<Program>) -> Instance {
+    pub fn new(prog: Arc<Program>) -> Instance {
         Instance { prog, mode: Mode::Closed, views: vec![], gesture: None, focus: None }
     }
 

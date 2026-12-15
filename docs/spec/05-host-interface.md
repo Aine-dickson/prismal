@@ -23,7 +23,7 @@
 
 - **HI-2.1** An **engine** holds documents and instances, each named by a **handle** chosen by the engine (an opaque string). A host may hold several documents and several open instances at once; instances of one document are independent.
 - **HI-2.2** Handles stay valid until the host closes them. Closing a document closes its instances. Nothing leaks when a host loads, edits and closes documents repeatedly.
-- **HI-2.3** An engine is used from one thread at a time. A host that needs parallel work uses several engines.
+- **HI-2.3** An engine is used from one thread at a time. An engine, its documents and its instances are `Send`: a host may move them to another thread between uses (D-112). A host that needs parallel work uses several engines.
 
 ---
 

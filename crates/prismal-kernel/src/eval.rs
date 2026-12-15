@@ -3,7 +3,7 @@
 use prismal_ir::{BinOp, Dist, Func};
 use prismal_ir::Func as F;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// A fixed-size coordinate array for points and vectors (spaces of dimension 1 to 3).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -51,14 +51,14 @@ pub enum Value {
     Num(f64),
     Vec(Arr),
     Point(Arr),
-    Tuple(Rc<Vec<Value>>),
+    Tuple(Arc<Vec<Value>>),
     Case(u32),
     /// A function value: its body is evaluated on the bindings current at application (MK-10.7).
-    Func(Rc<CExpr>),
+    Func(Arc<CExpr>),
     /// A field's value in each cell of its grid (MK-9.4, D-091).
-    Field(Rc<Vec<f64>>),
+    Field(Arc<Vec<f64>>),
     /// A derived binding with no value, and why (MK-5.2, D-106): reading it gives the status.
-    Absent(Rc<Status>),
+    Absent(Arc<Status>),
 }
 
 impl PartialEq for Value {
@@ -73,7 +73,7 @@ impl PartialEq for Value {
             }
             (Tuple(a), Tuple(b)) => a == b,
             (Case(a), Case(b)) => a == b,
-            (Func(a), Func(b)) => Rc::ptr_eq(a, b),
+            (Func(a), Func(b)) => Arc::ptr_eq(a, b),
             (Field(a), Field(b)) => a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.to_bits() == y.to_bits()),
             (Absent(a), Absent(b)) => a == b,
             _ => false,
@@ -191,7 +191,7 @@ pub enum CExpr {
     MakeVec(Vec<CExpr>),
     MakeTuple(Vec<CExpr>),
     Comp(Box<CExpr>, usize),
-    Lambda(Rc<CExpr>),
+    Lambda(Arc<CExpr>),
     Otherwise(Box<CExpr>, Box<CExpr>),
     /// The value of the arm of the scrutinee's case, arms in case order (D-049).
     Match(Box<CExpr>, Vec<CExpr>),
@@ -508,7 +508,7 @@ impl CExpr {
     }
 
     /// The operation on a field and the field's cells (D-091).
-    pub fn field_cells(&self, c: &Ctx) -> Result<(&CFieldOp, Rc<Vec<f64>>), Status> {
+    pub fn field_cells(&self, c: &Ctx) -> Result<(&CFieldOp, Arc<Vec<f64>>), Status> {
         let CExpr::Field(op) = self else { return Err(Status::invalid("not a field")) };
         match &c.vals[op.binding] {
             Value::Field(d) => Ok((op, d.clone())),
@@ -711,7 +711,7 @@ impl CExpr {
             }
             CExpr::MakeTuple(items) => {
                 let vals: Result<std::vec::Vec<Value>, Status> = items.iter().map(|a| a.eval(c)).collect();
-                Ok(Tuple(Rc::new(vals?)))
+                Ok(Tuple(Arc::new(vals?)))
             }
             CExpr::InFrame(f) => {
                 let (at, axes) = f.axes(c)?;

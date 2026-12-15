@@ -8,7 +8,7 @@ use prismal_present::Program;
 use prismal_syntax::{compile, markdown_source, SourceMap};
 use serde::Serialize;
 use serde_json::{json, Value as Json};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// What a host sends: source text (the working syntax, or a Markdown document whose `text`
 /// and `cases` blocks form the program) or an IR document (04).
@@ -58,7 +58,7 @@ pub struct Document {
     /// (IR-1.6).
     spans: SourceMap,
     /// The checked program, when the document passes its checks.
-    program: Option<Rc<Program>>,
+    program: Option<Arc<Program>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -150,7 +150,7 @@ impl Document {
     fn check(&mut self) {
         match Program::new(self.ir.clone()) {
             Ok(p) => {
-                self.program = Some(Rc::new(p));
+                self.program = Some(Arc::new(p));
                 self.diagnostics = vec![];
             }
             Err(ds) => {
@@ -194,7 +194,7 @@ impl Document {
     }
 
     /// The checked program, or `None` when the document has diagnostics.
-    pub fn program(&self) -> Option<Rc<Program>> {
+    pub fn program(&self) -> Option<Arc<Program>> {
         self.program.clone()
     }
 

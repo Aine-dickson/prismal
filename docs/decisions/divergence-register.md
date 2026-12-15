@@ -2268,3 +2268,14 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** `prismal-host` (`events`), `docs/spec/05-host-interface.md` (HI-5.6, operations table), tests `crates/prismal-host/tests/events.rs`, the field report (MS-002 closed).
 - **History:**
   - 2026-12-15 accepted by the owner's instruction and implemented.
+
+## D-112: The engine can move between threads
+
+- **Source:** field report MS-004 (Mava Studio 2): a host framework that keeps its state behind a `Mutex` cannot hold an engine, because the compiled program was held in `Rc`.
+- **Question:** may an engine be moved to another thread?
+- **Options considered:** **state that an engine is confined to its creating thread**: the host plans around it, but every framework that requires `Send` needs a dedicated thread and a channel. **`Arc` for shared compiled data**: chosen; the cost is an atomic count where a plain count was.
+- **Accepted position:** the compiled program, its expressions, values and the ensemble cache use `Arc` (the cache a `Mutex`). `Engine`, `Instance` and `Document` are `Send`. They are not `Sync`: an engine is still used from one thread at a time (HI-2.3).
+- **Reason:** hosts decide their own threading (D-044).
+- **Consequences:** all crates that held `Rc`; `docs/spec/05-host-interface.md` (HI-2.3); test `engine_is_send` in `crates/prismal-host/tests/protocol.rs`; the field report (MS-004 closed).
+- **History:**
+  - 2026-12-15 accepted by the owner's delegation and implemented.

@@ -607,7 +607,7 @@ impl<'a> Engine<'a> {
         let at = |t: f64| {
             let mut y = vec![0.0; n];
             step.eval(t, &mut y);
-            std::rc::Rc::new(y)
+            std::sync::Arc::new(y)
         };
         let y0 = prev.unwrap_or_else(|| at(step.t0));
         let y1 = at(step.t1);
@@ -1043,7 +1043,7 @@ impl<'a> Engine<'a> {
                 rhs.f(self.t, &y, &mut dy).map_err(|s| self.diag(Category::Model, s.cause, None))?;
                 let y1: Vec<f64> = y.iter().zip(&dy).map(|(a, d)| a + hs * d).collect();
                 rhs.noise.clear();
-                let step = Step::new(self.t, hs, Dense::Linear { y0: std::rc::Rc::new(y.clone()), y1: std::rc::Rc::new(y1.clone()) });
+                let step = Step::new(self.t, hs, Dense::Linear { y0: std::sync::Arc::new(y.clone()), y1: std::sync::Arc::new(y1.clone()) });
                 (y1, step, None)
             } else {
                 match &self.cfg.solver {
