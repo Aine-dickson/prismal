@@ -2253,3 +2253,18 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** `prismal-present` (`Interactive::set_input`), `prismal-host` (`ports`), `docs/spec/05-host-interface.md` (HI-4.3c, HI-5.5, operations table), tests `crates/prismal-host/tests/ports.rs`, the field report (MS-005 closed).
 - **History:**
   - 2026-12-15 accepted by the owner's instruction and implemented.
+
+## D-111: Events as typed records for hosts
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** a host learned of model events only through an `event_log` observation declared in the program, answered as text lines (field report MS-002). The typed `EventRec` was not reachable.
+- **Raised by:** the owner on 2026-12-15 (field report MS-002).
+- **Builds on:** D-050 (payloads), D-108 (typed observations), PK-9.3 (deterministic runs), RC-15.1.
+- **Question:** how does a host get the name, instant and payload of events, for a window it chooses, and the instant of the next one?
+- **Options considered:** **notifications when a seek or run passes an event**: needs callbacks in a request and response protocol and gives a host nothing it cannot ask for. **An `event_log` declared by the author**: the host cannot choose the window. **A query operation**: chosen; the host schedules from a deterministic run, as the field report said the first option is enough.
+- **Accepted position:** the operation `events` answers typed records for a window (`event`, `from`, `after`, `to`, `limit`); the next occurrence is `after` with `limit` 1. An interactive session answers from its committed run, past the instant shown, with the run's `horizon`. A lesson answers the occurrences its playback announces, with the presentation instant `at`. Payloads are typed by the event's declared type (an enumeration case is its name, a vector an array); the same typing now applies to the events in `observation_data`.
+- **Reason:** a host reacts to a model event with a scene change at the right instant, and the model is deterministic.
+- **Not done:** notifications; a host asks again after an input, request or parameter change rewrites the run.
+- **Consequences:** `prismal-host` (`events`), `docs/spec/05-host-interface.md` (HI-5.6, operations table), tests `crates/prismal-host/tests/events.rs`, the field report (MS-002 closed).
+- **History:**
+  - 2026-12-15 accepted by the owner's instruction and implemented.

@@ -510,6 +510,57 @@ impl Instance {
         json!({ "time": time, "observations": out })
     }
 
+    /// The event occurrences of the open instance as typed records (HI-5.6, D-111). An
+    /// interactive session lists its committed run, past the instant shown: the model is
+    /// deterministic (PK-9.3), so a host may schedule from them; a lesson lists the
+    /// occurrences announced on its timeline, with the presentation instant `at` at which
+    /// playback reaches each. `window` bounds the instant (`t` of the run, `at` of a lesson):
+    /// `from` inclusive, `after` exclusive, `to` inclusive. `event` names or identifies one
+    /// event, and `limit` caps the count, so `after = t` with `limit = 1` is the next one.
+    pub fn events(&self, event: Option<&str>, from: Option<f64>, after: Option<f64>, to: Option<f64>, limit: Option<usize>) -> Json {
+        let keep = |x: f64| from.is_none_or(|a| x >= a) && after.is_none_or(|a| x > a) && to.is_none_or(|b| x <= b);
+        let wanted = |cm: &CModel, id: &str, name: &str| event.is_none_or(|e| e == id || e == name || cm.ir.events.iter().any(|x| x.id == id && x.name == e));
+        let payload_of = |cm: &CModel, id: &str, v: &Option<prismal_kernel::Value>| {
+            let ty = cm.ir.events.iter().find(|x| x.id == id).and_then(|x| x.payload.as_ref()).map(|p| &p.ty);
+            v.as_ref().map(|v| value_json(v, ty))
+        };
+        let mut out: Vec<Json> = vec![];
+        let (time, horizon);
+        match &self.mode {
+            Mode::Closed => return json!({ "time": Json::Null, "horizon": Json::Null, "events": out }),
+            Mode::Interactive(i) => {
+                time = json!(i.t);
+                horizon = i.session.current.end_time();
+                for e in prismal_present::data::events(&i.cm, &i.session.current) {
+                    if keep(e.t) && wanted(&i.cm, &e.event, &e.name) {
+                        out.push(json!({ "event": e.event, "name": e.name, "t": e.t, "n": e.n, "zeno": e.zeno, "payload": payload_of(&i.cm, &e.event, &e.payload) }));
+                    }
+                }
+            }
+            Mode::Lesson(l) => {
+                time = Json::Null;
+                horizon = l.pb.end;
+                let cm = &l.pb.cm;
+                for a in &l.pb.announcements {
+                    let id = cm.ir.events.iter().find(|x| x.name == a.event).map(|x| x.id.clone()).unwrap_or_default();
+                    if !keep(a.at) || !wanted(cm, &id, &a.event) {
+                        continue;
+                    }
+                    let rec = l.pb.runs[a.run].run.log.iter().find(|r| r.name == a.event && r.t == a.t);
+                    out.push(json!({
+                        "event": id, "name": a.event, "t": a.t, "at": a.at, "n": rec.map(|r| r.n), "zeno": rec.map(|r| r.zeno),
+                        "payload": rec.and_then(|r| payload_of(cm, &id, &r.payload)),
+                    }));
+                }
+                out.sort_by(|a, b| a["at"].as_f64().partial_cmp(&b["at"].as_f64()).unwrap_or(std::cmp::Ordering::Equal));
+            }
+        }
+        if let Some(n) = limit {
+            out.truncate(n);
+        }
+        json!({ "time": time, "horizon": horizon, "events": out })
+    }
+
     /// What a host may set and read (HI-5.5, D-110): the model's inputs, the parameters an
     /// intervention may change, the panel controls that offer a binding, and the
     /// observations with their types. Values are in coherent SI units, at the instant shown.
@@ -1352,7 +1403,8 @@ fn data_json(cm: &CModel, run: &prismal_runtime::Run, o: &Observation, d: &Data,
             let events: Vec<Json> = es
                 .iter()
                 .map(|e| {
-                    let payload = e.payload.as_ref().map(|v| value_json(v, None));
+                    let declared = cm.ir.events.iter().find(|x| x.id == e.event).and_then(|x| x.payload.as_ref()).map(|p| &p.ty);
+                    let payload = e.payload.as_ref().map(|v| value_json(v, declared));
                     json!({ "event": e.event, "name": e.name, "t": e.t, "n": e.n, "zeno": e.zeno, "payload": payload })
                 })
                 .collect();

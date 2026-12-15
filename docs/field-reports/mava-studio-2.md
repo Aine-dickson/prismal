@@ -22,7 +22,7 @@ Each entry says what Mava needed, what the host interface gives, how to reproduc
 - **Reproduction:** as MS-001, with a model event and an `event_log` observation; `observations` answers strings.
 - **Mava workaround:** none yet. Parsing the log text is the only route through the host interface.
 - **Suggested fix:** typed event records through the host (name or identity, superdense instant, payload), for a window the host chooses, and an operation that answers "the instant at which event E first occurs after t" for a deterministic run, or a notification when a seek or run passes an event. Either serves; the first is enough for Mava.
-- **Status:** open.
+- **Status:** done (D-111, 2026-12-15): the operation `events` answers typed records (name, instant, microstep, payload) for a window the host chooses, and the next occurrence after an instant (`after`, `limit` 1), for an interactive session and a lesson (HI-5.6). No notifications: the host asks.
 
 ## MS-003 A model input takes one number; a host cannot supply a dataset
 

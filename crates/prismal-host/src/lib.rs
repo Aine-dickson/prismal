@@ -223,6 +223,10 @@ fn instance_op(i: &mut Instance, op: &str, r: &Json, s: Field<&str>, n: Field<f6
         "observations" => Ok(i.observations()),
         "observation_data" => Ok(i.observation_data()),
         "ports" => Ok(i.ports()),
+        "events" => {
+            let f = |k: &str| r.get(k).and_then(Json::as_f64);
+            Ok(i.events(r.get("event").and_then(Json::as_str), f("from"), f("after"), f("to"), r.get("limit").and_then(Json::as_u64).map(|n| n as usize)))
+        }
         "seek" => {
             only(false)?;
             Ok(i.seek(n("time")?))
