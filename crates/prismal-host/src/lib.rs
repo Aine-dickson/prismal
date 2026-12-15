@@ -222,6 +222,7 @@ fn instance_op(i: &mut Instance, op: &str, r: &Json, s: Field<&str>, n: Field<f6
         "frame" => Ok(i.frame(time(), r.get("dt").and_then(Json::as_f64).unwrap_or(0.0))),
         "observations" => Ok(i.observations()),
         "observation_data" => Ok(i.observation_data()),
+        "ports" => Ok(i.ports()),
         "seek" => {
             only(false)?;
             Ok(i.seek(n("time")?))

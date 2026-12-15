@@ -510,6 +510,71 @@ impl Instance {
         json!({ "time": time, "observations": out })
     }
 
+    /// What a host may set and read (HI-5.5, D-110): the model's inputs, the parameters an
+    /// intervention may change, the panel controls that offer a binding, and the
+    /// observations with their types. Values are in coherent SI units, at the instant shown.
+    pub fn ports(&self) -> Json {
+        let (mut inputs, mut parameters, mut controls, mut outputs) = (vec![], vec![], vec![], vec![]);
+        match &self.mode {
+            Mode::Closed => {}
+            Mode::Interactive(i) => {
+                let vals = i.session.current.state_at(i.t);
+                let reps: Vec<&CRep> = i.projector.views.iter().flat_map(|v| v.2.iter()).collect();
+                let control_of = |binding: &str| -> Option<Json> {
+                    reps.iter().find_map(|r| match &r.kind {
+                        CKind::Control { control, binding: b, min, max, step, options, .. } if b == binding => {
+                            Some(json!({ "rep": r.rep.id, "control": control, "min": min, "max": max, "step": step, "options": options }))
+                        }
+                        _ => None,
+                    })
+                };
+                for (idx, b) in i.cm.ir.bindings.iter().filter_map(|b| i.cm.index.get(&b.id).map(|&k| (k, b))) {
+                    let is_input = b.role == prismal_ir::Role::Input;
+                    if !is_input && !(b.role == prismal_ir::Role::Parameter && b.is_intervenable()) {
+                        continue;
+                    }
+                    let constraint: Vec<String> = i
+                        .cm
+                        .ir
+                        .constraints
+                        .iter()
+                        .filter(|c| c.attached_to.as_deref() == Some(b.id.as_str()) && c.policy == prismal_ir::Policy::Reject)
+                        .map(|c| print(&c.cond, &i.cm, &[]))
+                        .collect();
+                    let entry = json!({
+                        "name": b.name,
+                        "id": b.id,
+                        "type": b.ty,
+                        "display_unit": b.display.unit,
+                        "value": value_json(&vals[idx], Some(&b.ty)),
+                        "set": "set_input",
+                        "constraints": constraint,
+                        "control": control_of(&b.id),
+                    });
+                    if is_input { inputs.push(entry) } else { parameters.push(entry) }
+                }
+                for r in &reps {
+                    if let CKind::Control { control, binding, idx, min, max, step, options, .. } = &r.kind {
+                        controls.push(json!({
+                            "rep": r.rep.id, "name": r.rep.name, "control": control, "binding": binding,
+                            "type": i.cm.bindings[*idx].ty, "min": min, "max": max, "step": step, "options": options,
+                            "value": value_json(&vals[*idx], Some(&i.cm.bindings[*idx].ty)), "set": "set_control",
+                        }));
+                    }
+                }
+                for o in &i.pres.observations {
+                    outputs.push(json!({ "name": o.name, "type": obs_type(&i.cm, o), "schedule": schedule_name(&o.schedule) }));
+                }
+            }
+            Mode::Lesson(l) => {
+                for o in &l.pb.pres.observations {
+                    outputs.push(json!({ "name": o.name, "type": obs_type(&l.pb.cm, o), "schedule": schedule_name(&o.schedule) }));
+                }
+            }
+        }
+        json!({ "inputs": inputs, "parameters": parameters, "controls": controls, "outputs": outputs })
+    }
+
     // ------------------------------------------------------------ interactive mode
 
     fn interactive(&mut self) -> Result<&mut Interactive, Json> {
@@ -1213,6 +1278,17 @@ fn extent<'a>(shapes: impl Iterator<Item = &'a Shape>) -> [f64; 4] {
         walk(s, &mut add);
     }
     e
+}
+
+fn schedule_name(s: &Schedule) -> &'static str {
+    match s {
+        Schedule::Live => "live",
+        Schedule::Every { .. } => "every",
+        Schedule::At { .. } => "at",
+        Schedule::On { .. } => "on",
+        Schedule::Over { .. } => "over",
+        Schedule::Run => "run",
+    }
 }
 
 fn obs_type(cm: &CModel, o: &Observation) -> Option<prismal_ir::Type> {

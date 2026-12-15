@@ -372,13 +372,23 @@ impl Interactive {
         })
     }
 
-    /// The environment supplies a new value of an input at the instant shown (RC-11.6, D-051).
+    /// The environment supplies a new value of an input at the instant shown (RC-11.6, D-051),
+    /// or of a parameter the model lets an intervention change (MK-6.10, D-110): the host is
+    /// the environment, so the presentation's offer of controls (PK-10.4) does not limit it.
     /// `input` is the binding's identity or name.
     pub fn set_input(&mut self, input: &str, value: Expr) -> Result<(), Report> {
-        let found = self.cm.ir.bindings.iter().find(|b| (b.id == input || b.name == input) && b.role == prismal_ir::Role::Input).map(|b| b.id.clone());
+        let found = self.cm.ir.bindings.iter().find(|b| b.id == input || b.name == input);
         match found {
-            Some(id) => self.commit(Action::Input(id, value)),
-            None => self.report(Why::Refused, format!("`{input}` is not an input of the model")),
+            Some(b) if b.role == prismal_ir::Role::Input => {
+                let id = b.id.clone();
+                self.commit(Action::Input(id, value))
+            }
+            Some(b) if b.role == prismal_ir::Role::Parameter && b.is_intervenable() => {
+                let op = Op::Set { target: Target::of(b.id.clone()), value };
+                self.commit(Action::Intervene(vec![op]))
+            }
+            Some(b) if b.role == prismal_ir::Role::Parameter => self.report(Why::Refused, format!("`{input}` is not intervenable (D-023, RC-11.4)")),
+            _ => self.report(Why::Refused, format!("`{input}` is not an input or a parameter of the model")),
         }
     }
 

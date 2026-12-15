@@ -2238,3 +2238,18 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** `prismal-host` (`document.rs`), `docs/spec/05-host-interface.md` (HI-3.4), the field report (MS-006 closed), test `spans_in_a_markdown_document_index_the_document`.
 - **History:**
   - 2026-12-15 accepted by the owner's instruction and implemented.
+
+## D-110: A host sets parameters and lists its ports
+
+- **Status:** Accepted; implemented on branch `host-typed-observations`.
+- **Original position:** `set_input` took only a binding of role `input`, so a host could set a parameter only through a panel control that the presentation declared for it, which it found by walking the frame. The `catalogue` listed no settable or readable names (field report MS-005).
+- **Raised by:** the owner on 2026-12-15 (field report MS-005).
+- **Builds on:** D-023 (intervenable parameters), D-051 (environment inputs), D-108, MK-6.10, RC-11.4, PK-10.4.
+- **Question:** how does a host set a model parameter and learn what it may set and read?
+- **Options considered:** **only document that hosts use controls**: leaves a program with a parameter and no control unreachable. **`set_input` accepts an intervenable parameter, plus a `ports` operation**: chosen. **A separate `set_param` operation**: a second name for one act; the host's act is the same as an input's, a value from outside at the instant shown.
+- **Accepted position:** `set_input` takes an `input` binding, or a parameter that is intervenable (MK-6.10), as an intervention at the instant shown with the same validation (ranges reject) and logging as a control. PK-10.4 (the presentation offers what the learner may change) does not limit the host. The operation `ports` answers `inputs`, `parameters`, `controls` and `outputs` with type, display unit, value, constraints, the control that offers each and how to set it (HI-5.5).
+- **Reason:** a host that binds its own widgets to a simulation needs the typed list of its settable and readable names without parsing the IR. Intervenability is the model's permission (D-023), and the host is the environment.
+- **Not changed:** a changed parameter does not restart state initialised from it; that remains the model's semantics (a `relaunch` event does it).
+- **Consequences:** `prismal-present` (`Interactive::set_input`), `prismal-host` (`ports`), `docs/spec/05-host-interface.md` (HI-4.3c, HI-5.5, operations table), tests `crates/prismal-host/tests/ports.rs`, the field report (MS-005 closed).
+- **History:**
+  - 2026-12-15 accepted by the owner's instruction and implemented.

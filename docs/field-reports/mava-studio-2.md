@@ -52,7 +52,7 @@ Each entry says what Mava needed, what the host interface gives, how to reproduc
 - **Reproduction:** `set_input("speed", 30.0)` on the projectile lab's `ThrowLab` presentation answers the refusal above; `set_control` on `ThrowLab.view.controls.slider.2` succeeds.
 - **Mava workaround:** ports are the `input` bindings plus the numeric panel controls; parameters are set through `set_control`; outputs are the scalar `live` observations of the presentation.
 - **Suggested fix:** a `ports` (or extended `catalogue`) operation answering, for a presentation, the settable inputs and parameters (name, type, unit, range, how it is set) and the readable observations with their types and units; and either `set_input` accepting an intervenable parameter (MK-6.10) with the same logging as a control, or a documented statement that hosts drive parameters through controls.
-- **Status:** open.
+- **Status:** done (D-110, 2026-12-15): `set_input` accepts an intervenable parameter; the operation `ports` lists inputs, parameters, controls and outputs with types, units, values, constraints and how each is set (HI-5.5). A parameter that initialises state is still not restarted.
 
 ## MS-006 A diagnostic's byte offsets are in the extracted program, not in the Markdown document
 
