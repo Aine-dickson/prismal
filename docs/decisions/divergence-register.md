@@ -2279,3 +2279,15 @@ The exploration documents are frozen. They are not edited to reflect later decis
 - **Consequences:** all crates that held `Rc`; `docs/spec/05-host-interface.md` (HI-2.3); test `engine_is_send` in `crates/prismal-host/tests/protocol.rs`; the field report (MS-004 closed).
 - **History:**
   - 2026-12-15 accepted by the owner's delegation and implemented.
+
+## D-113: A host supplies a dataset as rows
+
+- **Source:** field report MS-003 (Mava Studio 2): a model input takes one number, so a host cannot give a model a table of measurements.
+- **Question:** how does a host give a model a list of values, such as a learner's table?
+- **Options considered:** **a new value type** (a typed series or table, replaced by one operation): clean, but a change to the kernel, the IR, the syntax and every renderer for a need that existing constructs meet. **A data table outside the model**, referenced from it: a second mechanism beside the types, with its own identity and update rules. **A collection of row objects filled by requests, with a batch operation**: chosen; it needs no language change (the owner's rule: reuse existing syntax first).
+- **Accepted position:** a dataset is a collection of row objects (`Row[max inf]`) and an event `on request(px: T, py: U)` that creates a row. The host operation `requests` makes a list of requests at the instant shown, in order, as one change; a refusal leaves none applied and names the index. A model that wants replacement declares a `clear` event that each row answers by destroying itself (`for r in rows { event gone on clear { destroy r } }`).
+- **Reason:** a host reacts to nothing new in the language, and tables of any shape (columns are the row's bindings) work today.
+- **Not done:** a list or table type; a way to give a model a series that no member reads one at a time; a row's number is never reused, so a table replaced many times counts toward a declared limit (`[max inf]` grows its capacity by recomputing the run, D-066). Revisit when content needs a time series as a value (for example `interpolate(table, t)`) or tables too large for one member per row.
+- **Consequences:** `prismal-host` (`requests`), `docs/spec/05-host-interface.md` (HI-4.3c, operations table), guide chapter 12, tests `crates/prismal-host/tests/rows.rs`, the field report (MS-003 closed for the row case).
+- **History:**
+  - 2026-12-15 accepted by the owner's delegation and implemented.

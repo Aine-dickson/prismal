@@ -700,6 +700,34 @@ impl Instance {
         Self::outcome(i.request(event, value))
     }
 
+    /// Several requests at the instant shown, in order, as one change (HI-4.3c, D-113): a host
+    /// supplies a dataset as one `add` request per row. If one is refused none stays applied.
+    pub fn requests(&mut self, list: &[Json]) -> Json {
+        let mut done = 0;
+        for (k, item) in list.iter().enumerate() {
+            let Some(event) = item.get("event").and_then(Json::as_str) else {
+                self.undo_n(done);
+                return json!({ "ok": false, "why": "refused", "index": k, "message": "each request names an `event`" });
+            };
+            let mut out = self.request(event, item.get("payload"));
+            if out["ok"] != json!(true) {
+                self.undo_n(done);
+                out["index"] = json!(k);
+                return out;
+            }
+            done += 1;
+        }
+        json!({ "ok": true, "applied": done })
+    }
+
+    fn undo_n(&mut self, n: usize) {
+        if let Ok(i) = self.interactive() {
+            for _ in 0..n {
+                i.undo();
+            }
+        }
+    }
+
     /// Clicks or activates a representation that requests an event (D-059).
     pub fn click(&mut self, rep: &str) -> Json {
         match self.interactive() {

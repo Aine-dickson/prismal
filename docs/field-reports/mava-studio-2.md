@@ -32,7 +32,7 @@ Each entry says what Mava needed, what the host interface gives, how to reproduc
 - **Reproduction:** none beyond reading `set_input` and `request` in `crates/prismal-host/src/instance.rs`.
 - **Mava workaround:** none yet. Candidate: write the data into the program text or the IR as constants and replace the document with `update` (whole-document replacement, identities kept; fine-grained edits are on the backlog).
 - **Suggested fix:** an input or payload type that carries a series (a list of numbers or pairs with units), or a document-level data table that a host can replace without a full program update. Whether the type system has a list or table type was not checked; if it does, the host operations need to accept it.
-- **Status:** open.
+- **Status:** done for tables of rows (D-113, 2026-12-15): a table is a collection of row objects filled by `on request` events, and the operation `requests` sends the rows as one change (HI-4.3c). No list or table type; a series read as one value (an interpolated curve) is not covered.
 
 ## MS-004 The host's engine is not `Send`
 
